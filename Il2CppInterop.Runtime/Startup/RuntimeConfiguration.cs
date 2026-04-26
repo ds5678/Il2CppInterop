@@ -5,6 +5,6 @@ namespace Il2CppInterop.Runtime.Startup;
 
 public record RuntimeConfiguration
 {
-    public UnityVersion UnityVersion { get; init; }
-    public IDetourProvider DetourProvider { get; init; }
+    public required UnityVersion UnityVersion { get; init; }
+    public required IDetourProvider DetourProvider { get; init; }
 }

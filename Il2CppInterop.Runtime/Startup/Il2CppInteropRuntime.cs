@@ -17,7 +17,7 @@ public sealed class Il2CppInteropRuntime : BaseHost
 
     public UnityVersion UnityVersion { get; private init; }
 
-    public IDetourProvider DetourProvider { get; private init; }
+    public IDetourProvider DetourProvider { get; private init; } = null!;
 
     public static Il2CppInteropRuntime Create(RuntimeConfiguration configuration)
     {
