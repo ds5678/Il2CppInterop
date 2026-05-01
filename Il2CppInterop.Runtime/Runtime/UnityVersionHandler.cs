@@ -158,7 +158,6 @@ public static partial class UnityVersionHandler
         return FieldInfoStructHandler.Size;
     }
 
-
     //Images
     public static INativeImageStruct NewImage()
     {
