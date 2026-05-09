@@ -16,17 +16,6 @@ using Il2CppInterop.Runtime.Startup;
 
 namespace Il2CppInterop.Runtime.Runtime;
 
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
-internal class ApplicableToUnityVersionsSinceAttribute : Attribute
-{
-    public ApplicableToUnityVersionsSinceAttribute(string startVersion)
-    {
-        StartVersion = startVersion;
-    }
-
-    public string StartVersion { get; }
-}
-
 public static partial class UnityVersionHandler
 {
     static UnityVersionHandler()
