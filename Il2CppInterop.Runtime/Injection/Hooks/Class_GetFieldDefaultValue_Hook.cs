@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Iced.Intel;
@@ -81,7 +82,7 @@ internal unsafe class Class_GetFieldDefaultValue_Hook : Hook<Class_GetFieldDefau
             xref = false
         },
         // Deep Dish Dungeon Demo - Unity 6000.3.20 (x64)
-        new MemoryUtils.SignatureDefinition
+        new SignatureDefinition
         {
             pattern = "\x48\x89\x5C\x24\x08\x57\x48\x81\xEC\x00\x00\x00\x00\x48\x8B\x41\x10\x48\x8B\xD9\x48\x8B\xFA\x48\x2B\x98",
             // mask the stack allocation length
@@ -90,6 +91,8 @@ internal unsafe class Class_GetFieldDefaultValue_Hook : Hook<Class_GetFieldDefau
         }
     ];
 
+    [RequiresUnreferencedCode("")]
+    [RequiresDynamicCode("")]
     private static nint FindClassGetFieldDefaultValueXref(bool forceICallMethod = false)
     {
         nint classGetDefaultFieldValue = 0;
@@ -210,6 +213,8 @@ internal unsafe class Class_GetFieldDefaultValue_Hook : Hook<Class_GetFieldDefau
         return found;
     }
 
+    [RequiresUnreferencedCode("")]
+    [RequiresDynamicCode("")]
     public override IntPtr FindTargetMethod()
     {
         // NOTE: In some cases this pointer will be MetadataCache::GetFieldDefaultValueForField due to Field::GetDefaultFieldValue being

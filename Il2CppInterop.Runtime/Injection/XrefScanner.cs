@@ -95,7 +95,7 @@ internal static class XrefScanner
         _ => 0,
     };
 
-    private static unsafe Decoder DecoderForAddress(IntPtr codeStart, int lengthLimit = 1000)
+    internal static unsafe Decoder DecoderForAddress(IntPtr codeStart, int lengthLimit = 1000)
     {
         if (codeStart == IntPtr.Zero)
             throw new NullReferenceException(nameof(codeStart));
