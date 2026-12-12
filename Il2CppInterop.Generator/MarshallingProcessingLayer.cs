@@ -29,6 +29,17 @@ public class MarshallingProcessingLayer : Cpp2IlProcessingLayer
         var il2CppTypeHelper_WriteToSpan = il2CppTypeHelper.GetMethodByName(nameof(Il2CppType.WriteToSpan));
         var il2CppTypeHelper_GetClassPointer = il2CppTypeHelper.Methods.Single(m => m.Name == nameof(Il2CppType.GetClassPointer) && m.GenericParameters.Count == 1);
 
+        var voidPointer = appContext.SystemTypes.SystemVoidType.MakePointerType();
+
+        MethodAnalysisContext GetVoidPointerConversion(TypeAnalysisContext fieldType, bool toVoidPointer)
+        {
+            var genericInstance = (GenericInstanceTypeAnalysisContext)fieldType;
+            var conversion = toVoidPointer
+                ? genericInstance.GenericType.GetExplicitConversionTo(voidPointer)
+                : genericInstance.GenericType.GetExplicitConversionFrom(voidPointer);
+            return conversion.MakeConcreteGenericMethod(genericInstance.GenericArguments, []);
+        }
+
         foreach (var assembly in appContext.Assemblies)
         {
             if (assembly.IsReferenceAssembly || assembly.IsInjected)
@@ -206,6 +217,8 @@ public class MarshallingProcessingLayer : Cpp2IlProcessingLayer
                             instructions.Add(new Instruction(CilOpCodes.Ldarg_0));
                             instructions.Add(new Instruction(CilOpCodes.Ldsfld, field.OffsetStorage!.MaybeMakeConcreteGeneric(type.GenericParameters)));
                             instructions.Add(new Instruction(CilOpCodes.Call, il2CppTypeHelper_ReadFromSpanAtOffset.MakeGenericInstanceMethod(instantiatedField.FieldType)));
+                            if (FieldAccessorProcessingLayer.IsStoredAsVoidPointer(field))
+                                instructions.Add(new Instruction(CilOpCodes.Call, GetVoidPointerConversion(instantiatedField.FieldType, true)));
                             instructions.Add(new Instruction(CilOpCodes.Stfld, instantiatedField));
                         }
 
@@ -276,6 +289,8 @@ public class MarshallingProcessingLayer : Cpp2IlProcessingLayer
 
                             instructions.Add(new Instruction(CilOpCodes.Ldarga, method.Parameters[0]));
                             instructions.Add(new Instruction(CilOpCodes.Ldfld, instantiatedField));
+                            if (FieldAccessorProcessingLayer.IsStoredAsVoidPointer(field))
+                                instructions.Add(new Instruction(CilOpCodes.Call, GetVoidPointerConversion(instantiatedField.FieldType, false)));
                             instructions.Add(new Instruction(CilOpCodes.Ldarg_1));
                             instructions.Add(new Instruction(CilOpCodes.Ldsfld, field.OffsetStorage!.MaybeMakeConcreteGeneric(type.GenericParameters)));
                             instructions.Add(new Instruction(CilOpCodes.Call, il2CppTypeHelper_WriteToSpanAtOffset.MakeGenericInstanceMethod(instantiatedField.FieldType)));

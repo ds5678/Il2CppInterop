@@ -146,13 +146,7 @@ public class FieldAccessorProcessingLayer : Cpp2IlProcessingLayer
                         field.FieldAddressAccessor = getFieldAddress;
                     }
 
-                    // Check for ByReference<> or Pointer<> in value types because they can break the runtime.
-                    // https://github.com/dotnet/runtime/issues/121556
-                    var isPointerOrByRefInValueType = isValueType && !field.IsStatic && field.FieldType is GenericInstanceTypeAnalysisContext
-                    {
-                        GenericType.Namespace: "Il2CppInterop.Runtime.InteropTypes",
-                        GenericType.Name: $"{nameof(ByReference<>)}`1" or $"{nameof(Pointer<>)}`1"
-                    };
+                    var isPointerOrByRefInValueType = IsStoredAsVoidPointer(field);
 
                     if (isValueType && !field.IsStatic && !isPointerOrByRefInValueType)
                     {
@@ -315,6 +309,17 @@ public class FieldAccessorProcessingLayer : Cpp2IlProcessingLayer
                 }
             }
         }
+    }
+
+    // ByReference<> and Pointer<> fields in value types can break the runtime, so they are stored as void*.
+    // https://github.com/dotnet/runtime/issues/121556
+    internal static bool IsStoredAsVoidPointer(FieldAnalysisContext field)
+    {
+        return field.DeclaringType.IsValueType && !field.IsStatic && field.FieldType is GenericInstanceTypeAnalysisContext
+        {
+            GenericType.Namespace: "Il2CppInterop.Runtime.InteropTypes",
+            GenericType.Name: $"{nameof(ByReference<>)}`1" or $"{nameof(Pointer<>)}`1"
+        };
     }
 
     private static string GetNonConflictingName(string baseName, HashSet<string> existingNames)
