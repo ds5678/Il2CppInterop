@@ -104,6 +104,18 @@ public abstract class UnstripBaseProcessingLayer : Cpp2IlProcessingLayer
 
             var invalidTypes = new HashSet<TypeDefinition>(runtimeContext.SignatureComparer);
             var injectedTypesDictionary = new Dictionary<TypeDefinition, TypeAnalysisContext>(runtimeContext.SignatureComparer);
+            var contextResolver = new ContextResolver(appContext, runtimeContext);
+
+            // Types outside the unstripped assemblies are never injected, so they have to exist in the game.
+            DependencyState GetDependencyState(ITypeDefOrRef reference, TypeDefinition resolved)
+            {
+                if (existingTypesDictionary.ContainsKey(resolved) || injectedTypesDictionary.ContainsKey(resolved))
+                    return DependencyState.Available;
+                if (assemblyDictionary.ContainsKey(resolved.DeclaringModule!))
+                    return DependencyState.Pending;
+                return contextResolver.Resolve(reference) is null ? DependencyState.Missing : DependencyState.Available;
+            }
+
             while (nonExistingTypes.TryDequeue(out var nonExistingType))
             {
                 if (nonExistingType.GenericParameters.Count > 0)
@@ -147,9 +159,15 @@ public abstract class UnstripBaseProcessingLayer : Cpp2IlProcessingLayer
                         invalidTypes.Add(nonExistingType);
                         continue;
                     }
-                    if (!existingTypesDictionary.ContainsKey(baseTypeResolved) && !injectedTypesDictionary.ContainsKey(baseTypeResolved))
+                    var baseTypeState = GetDependencyState(baseType, baseTypeResolved);
+                    if (baseTypeState == DependencyState.Pending)
                     {
                         nonExistingTypes.Enqueue(nonExistingType);
+                        continue;
+                    }
+                    if (baseTypeState == DependencyState.Missing)
+                    {
+                        invalidTypes.Add(nonExistingType);
                         continue;
                     }
                 }
@@ -189,9 +207,16 @@ public abstract class UnstripBaseProcessingLayer : Cpp2IlProcessingLayer
                         shouldSkipToNextType = true;
                         break;
                     }
-                    if (!existingTypesDictionary.ContainsKey(interfaceTypeResolved) && !injectedTypesDictionary.ContainsKey(interfaceTypeResolved))
+                    var interfaceTypeState = GetDependencyState(interfaceType!, interfaceTypeResolved);
+                    if (interfaceTypeState == DependencyState.Pending)
                     {
                         nonExistingTypes.Enqueue(nonExistingType);
+                        shouldSkipToNextType = true;
+                        break;
+                    }
+                    if (interfaceTypeState == DependencyState.Missing)
+                    {
+                        invalidTypes.Add(nonExistingType);
                         shouldSkipToNextType = true;
                         break;
                     }
@@ -449,6 +474,13 @@ public abstract class UnstripBaseProcessingLayer : Cpp2IlProcessingLayer
             // Report how many method bodies were successfully stored.
             Logger.InfoNewline($"Recovered the original method body for {successfulCount}/{methodsNeedingBodies.Count} attempts.", nameof(UnstripBaseProcessingLayer));
         }
+    }
+
+    private enum DependencyState
+    {
+        Available,
+        Pending,
+        Missing,
     }
 
     private static bool ContainsAnyAbstractGenericMethods(TypeDefinition type, RuntimeContext runtimeContext)
