@@ -46,6 +46,15 @@ internal static class TypeAnalysisContextExtensions
         public bool IsIl2CppDelegate => type is { BaseType: { Namespace: "Il2CppSystem", Name: "MulticastDelegate" } } or GenericInstanceTypeAnalysisContext { GenericType.BaseType: { Namespace: "Il2CppSystem", Name: "MulticastDelegate" } };
 
         /// <summary>
+        /// Whether the default base type is the base type of an Il2Cpp enum.
+        /// </summary>
+        /// <remarks>
+        /// That's Il2CppSystem.Enum before metadata version 35. From that version on, Cpp2IL returns
+        /// <see cref="SystemTypesContext.EnumType"/>, which is System.Enum once mscorlib has been injected.
+        /// </remarks>
+        public bool HasEnumBaseType => type.DefaultBaseType is { KnownType: KnownTypeCode.Il2CppSystem_Enum or KnownTypeCode.System_Enum };
+
+        /// <summary>
         /// The fields, methods, properties, and events of this type.
         /// </summary>
         public IEnumerable<HasCustomAttributesAndName> Members

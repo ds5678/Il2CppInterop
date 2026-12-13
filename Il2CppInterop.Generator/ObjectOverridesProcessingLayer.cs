@@ -59,7 +59,7 @@ public class ObjectOverridesProcessingLayer : Cpp2IlProcessingLayer
                 if (!type.IsValueType)
                     continue;
 
-                Debug.Assert(type.DefaultBaseType == il2CppSystemEnum || type.DefaultBaseType == il2CppSystemValueType);
+                Debug.Assert(type.HasEnumBaseType || type.DefaultBaseType == il2CppSystemValueType);
                 Debug.Assert(type != il2CppSystemEnum);
 
                 if (type.IsInjected)
