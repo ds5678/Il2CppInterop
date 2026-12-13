@@ -56,7 +56,7 @@ public class ReferenceReplacementProcessingLayer : Cpp2IlProcessingLayer
                         type.OverrideBaseType = monoSystemValueType;
                     }
                 }
-                else if (type.BaseType == il2CppSystemEnum)
+                else if (type.HasEnumBaseType)
                 {
                     if (type is not { Definition.IsEnumType: false })
                     {
