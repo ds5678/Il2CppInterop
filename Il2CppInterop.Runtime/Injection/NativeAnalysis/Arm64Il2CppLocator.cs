@@ -565,6 +565,116 @@ internal sealed class Arm64Il2CppLocator
     }
 
     // ------------------------------------------------------------------------------------------------------------
+    // Class::Init(Il2CppClass* klass)
+    //
+    //   if (!klass->initialized) { FastAutoLock lock(&g_MetadataLock); InitLocked(klass, lock); }
+    //
+    // il2cpp_array_new_specific(klass, n) -> Array::NewSpecific(klass, n), whose first statement is Class::Init(klass).
+    // The fingerprint doesn't depend on where the "initialized" bit lives (it moves between versions): a bit test on a
+    // field of klass, and a call that passes klass plus a stack address (the lock) to InitLocked.
+    // If that route doesn't produce a match, other exports that initialise their class argument vote on a candidate.
+    // ------------------------------------------------------------------------------------------------------------
+
+    private static readonly string[] s_ClassInitVoters =
+    [
+        "il2cpp_array_new_specific", "il2cpp_runtime_class_init", "il2cpp_object_new", "il2cpp_class_get_methods",
+        "il2cpp_class_get_fields", "il2cpp_class_get_method_from_name", "il2cpp_class_get_field_from_name",
+        "il2cpp_class_get_nested_types", "il2cpp_class_get_properties", "il2cpp_value_box", "il2cpp_class_has_references",
+    ];
+
+    public ulong FindClassInit()
+    {
+        const string name = "Class::Init";
+
+        // Route: Array::NewSpecific's first call with klass in x0
+        try
+        {
+            var newSpecific = FindCalleeFromExport("il2cpp_array_new_specific", 2, exit => exit.ForwardsArguments(2));
+            var first = Analyze(newSpecific).Exits.FirstOrDefault(e => e.Kind == Arm64ExitKind.Call && e.Registers[0].IsArgument(0));
+            if (first.Target != 0)
+            {
+                var candidate = FollowForwarders(first.Target, 1);
+                if (MatchesClassInitFingerprint(Analyze(candidate)))
+                    return Finish(name, candidate);
+                Trace($"  Array::NewSpecific's first call {Hex(candidate)} doesn't look like Class::Init");
+            }
+        }
+        catch (Exception e)
+        {
+            Trace($"  Route through il2cpp_array_new_specific failed: {e.Message}");
+        }
+
+        // Fallback: callees (two levels deep) of exports that initialise their class argument, by vote
+        var votes = new Dictionary<ulong, int>();
+        foreach (var export in s_ClassInitVoters)
+        {
+            if (!TryGetExport(export, out var exportAddress))
+                continue;
+            var seen = new HashSet<ulong>();
+            foreach (var callee in ClassArgumentCallees(exportAddress, depth: 2))
+            {
+                if (seen.Add(callee) && MatchesClassInitFingerprint(Analyze(callee)))
+                    votes[callee] = votes.GetValueOrDefault(callee) + 1;
+            }
+        }
+
+        Trace($"  Class::Init votes: {string.Join(", ", votes.Select(v => $"{Hex(v.Key)}={v.Value}"))}");
+        var ranked = votes.OrderByDescending(v => v.Value).ToList();
+        // Class::SetupFields has the same shape ("if (!flag) { lock; ...Locked(klass, lock); }"), so only accept a clear
+        // majority: initialising a class with the wrong function would be worse than failing.
+        if (ranked.Count == 0 || (ranked.Count > 1 && ranked[0].Value < ranked[1].Value * 2))
+            throw new InvalidOperationException($"Couldn't find {name}: {ranked.Count} candidate(s) without a clear winner");
+        return Finish(name, ranked[0].Key);
+    }
+
+    /// <summary>Direct callees that receive the caller's first argument in x0, following them up to <paramref name="depth"/> levels.</summary>
+    private IEnumerable<ulong> ClassArgumentCallees(ulong start, int depth)
+    {
+        var frontier = new List<ulong> { start };
+        for (var level = 0; level < depth; level++)
+        {
+            var next = new List<ulong>();
+            foreach (var address in frontier)
+            {
+                foreach (var exit in Analyze(address).Exits)
+                {
+                    if (!exit.IsDirectTransfer || !exit.Registers[0].IsArgument(0))
+                        continue;
+                    var callee = FollowForwarders(exit.Target, 1);
+                    next.Add(callee);
+                    yield return callee;
+                }
+            }
+
+            frontier = next;
+        }
+    }
+
+    private static bool MatchesClassInitFingerprint(Arm64Function function)
+    {
+        if (function.Size > 0x400)
+            return false; // Class::Init is small; InitLocked and friends are not
+
+        var testsFlagOfArgument = false;
+        for (var i = 0; i < function.Instructions.Count; i++)
+        {
+            var ins = function.Instructions[i];
+            if (function.StateBefore(i) == null || ins.Mnemonic is not (Arm64Mnemonic.TBZ or Arm64Mnemonic.TBNZ))
+                continue;
+            var tested = function.ValueOf(i, ins.Op0Reg);
+            if (tested.Kind == SymbolicValueKind.Load && tested.Base != null &&
+                (tested.Base.IsArgument(0) || (tested.Base.Kind == SymbolicValueKind.Offset && tested.Base.Base?.IsArgument(0) == true)))
+            {
+                testsFlagOfArgument = true;
+                break;
+            }
+        }
+
+        return testsFlagOfArgument && function.Exits.Any(e =>
+            e.IsDirectTransfer && e.Registers[0].IsArgument(0) && e.Registers[1].IsStackAddress);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
     // Fallback: fingerprint scan over every function in the unwind table
     // ------------------------------------------------------------------------------------------------------------
 

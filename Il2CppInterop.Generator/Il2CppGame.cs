@@ -1,4 +1,5 @@
-﻿using Cpp2IL.Core;
+﻿using AssetRipper.Primitives;
+using Cpp2IL.Core;
 using Cpp2IL.Core.Api;
 using Cpp2IL.Core.InstructionSets;
 using Cpp2IL.Core.ProcessingLayers;
@@ -41,9 +42,33 @@ public static class Il2CppGame
 
         var MetaDataPath = Path.Join(GameDataPath, "il2cpp_data", "Metadata", "global-metadata.dat");
 
-        var UnityVersion = Cpp2IlApi.DetermineUnityVersion(null, GameDataPath);
+        ProcessFiles(GameAssemblyPath, MetaDataPath, GameDataPath, processingLayers, extraData);
+    }
 
-        Cpp2IlApi.InitializeLibCpp2Il(GameAssemblyPath, MetaDataPath, UnityVersion, false);
+    /// <summary>
+    /// Processes a game from explicit file locations, for layouts other than a desktop player next to its executable.
+    /// For an Android player: <c>lib/arm64-v8a/libil2cpp.so</c>,
+    /// <c>assets/bin/Data/Managed/Metadata/global-metadata.dat</c> and <c>assets/bin/Data</c>.
+    /// </summary>
+    /// <param name="binaryPath">The IL2CPP binary (GameAssembly.dll, GameAssembly.so, libil2cpp.so, ...).</param>
+    /// <param name="metadataPath">global-metadata.dat</param>
+    /// <param name="dataDirectory">The player's data directory, used to determine the Unity version (from globalgamemanagers or data.unity3d) when <paramref name="unityVersion"/> is null.</param>
+    /// <param name="unityVersion">The Unity version, if already known.</param>
+    public static void ProcessFiles(string binaryPath, string metadataPath, string dataDirectory, string outputFolder, Cpp2IlOutputFormat outputFormat,
+        List<Cpp2IlProcessingLayer> processingLayers, KeyValuePair<string, string>[] extraData, UnityVersion? unityVersion = null)
+    {
+        ProcessFiles(binaryPath, metadataPath, dataDirectory, processingLayers, extraData, unityVersion);
+
+        outputFormat.DoOutput(Cpp2IlApi.CurrentAppContext!, outputFolder);
+    }
+
+    /// <inheritdoc cref="ProcessFiles(string, string, string, string, Cpp2IlOutputFormat, List{Cpp2IlProcessingLayer}, KeyValuePair{string, string}[], UnityVersion?)"/>
+    public static void ProcessFiles(string binaryPath, string metadataPath, string dataDirectory,
+        List<Cpp2IlProcessingLayer> processingLayers, KeyValuePair<string, string>[] extraData, UnityVersion? unityVersion = null)
+    {
+        var UnityVersion = unityVersion ?? Cpp2IlApi.DetermineUnityVersion(null, dataDirectory);
+
+        Cpp2IlApi.InitializeLibCpp2Il(binaryPath, metadataPath, UnityVersion, false);
 
         foreach ((var key, var value) in extraData)
         {

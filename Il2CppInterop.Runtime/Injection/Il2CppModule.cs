@@ -16,13 +16,12 @@ internal static class Il2CppModule
         .Modules.OfType<ProcessModule>()
         .Single(x => x.ModuleName != null && s_ModuleNames.Any(name => string.Equals(x.ModuleName, name, StringComparison.OrdinalIgnoreCase))));
 
-    private static readonly Lazy<IntPtr> s_Handle = new(() => NativeLibrary.Load("GameAssembly", typeof(Il2CppModule).Assembly, null));
 
     private static readonly Lazy<Arm64Il2CppLocator> s_Arm64Locator = new(CreateArm64Locator);
 
     internal static ProcessModule Module => s_Module.Value;
 
-    private static IntPtr Handle => s_Handle.Value;
+    private static IntPtr Handle => Il2CppNativeLibrary.Handle;
 
     /// <summary>True when the internal hook targets must be located with the ARM64 analysis instead of the x86 one.</summary>
     internal static bool IsArm64 => RuntimeInformation.ProcessArchitecture == Architecture.Arm64;

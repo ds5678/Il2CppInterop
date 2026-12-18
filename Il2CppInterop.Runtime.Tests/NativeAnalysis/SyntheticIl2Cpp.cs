@@ -16,6 +16,7 @@ internal sealed record SyntheticFunction(string Name, ulong Address, bool IsExpo
 /// <item>the <c>FIELD_ATTRIBUTE_LITERAL</c> test as <c>tbnz w8, #6</c> leading to a tail call</item>
 /// <item>a <c>return found ? Lookup(x) : NULL</c> that ends in <c>bl; ...; ret</c> instead of a tail call</item>
 /// <item>a two-argument lookalike of <c>GetTypeInfoFromTypeDefinitionIndex</c> over a different table</item>
+/// <item><c>Class::Init</c> as the first call of <c>Array::NewSpecific</c>, next to a <c>SetupFields</c>-shaped lookalike</item>
 /// </list>
 /// The machine code was assembled with keystone from the assembly shown next to each word.
 /// </summary>
@@ -262,6 +263,94 @@ internal static class SyntheticIl2Cpp
         [
             0x320003E1, // orr w1, wzr, #1
             0x17FFFF6D, // b Class_FromIl2CppType
+        ]),
+        new("il2cpp_array_new_specific", 0x10260, true,
+        [
+            0x14000001, // b Array_NewSpecific
+        ]),
+        new("Array_NewSpecific", 0x10264, false,
+        [
+            0xA9BE7BFD, // stp x29, x30, [sp, #-0x20]!
+            0xA9014FF4, // stp x20, x19, [sp, #0x10]
+            0xAA0103F4, // mov x20, x1
+            0xAA0003F3, // mov x19, x0
+            0x9400000C, // bl Class_Init
+            0xAA1303E0, // mov x0, x19
+            0x9400001C, // bl Class_SetupFieldsLookalike
+            0xAA1303E0, // mov x0, x19
+            0xAA1403E1, // mov x1, x20
+            0xA9414FF4, // ldp x20, x19, [sp, #0x10]
+            0xA8C27BFD, // ldp x29, x30, [sp], #0x20
+            0x14000001, // b Array_NewSpecific_Alloc
+        ]),
+        new("Array_NewSpecific_Alloc", 0x10294, false,
+        [
+            0xAA1F03E0, // mov x0, xzr
+            0xD503201F, // nop
+            0xD503201F, // nop
+            0xD65F03C0, // ret
+        ]),
+        new("Class_Init", 0x102A4, false,
+        [
+            0xD10083FF, // sub sp, sp, #0x20
+            0xA9014FFE, // stp x30, x19, [sp, #0x10]
+            0x9104D408, // add x8, x0, #0x135
+            0x79400108, // ldrh w8, [x8]
+            0x37080168, // tbnz w8, #1, CI_ret
+            0xB0000001, // adrp x1, DATA
+            0xAA0003F3, // mov x19, x0
+            0x910023E0, // add x0, sp, #8
+            0xF9401021, // ldr x1, [x1, #0x20]
+            0x9400001E, // bl FastMutex_Lock
+            0x910023E1, // add x1, sp, #8
+            0xAA1303E0, // mov x0, x19
+            0x94000017, // bl Class_InitLocked
+            0x910023E0, // add x0, sp, #8
+            0x9400001D, // bl FastMutex_Unlock
+            0xA9414FFE, // ldp x30, x19, [sp, #0x10]
+            0x910083FF, // add sp, sp, #0x20
+            0xD65F03C0, // ret
+        ]),
+        new("Class_SetupFieldsLookalike", 0x102EC, false,
+        [
+            0xD10083FF, // sub sp, sp, #0x20
+            0xA9014FFE, // stp x30, x19, [sp, #0x10]
+            0x3944D008, // ldrb w8, [x0, #0x134]
+            0x37180168, // tbnz w8, #3, SF_ret
+            0xB0000001, // adrp x1, DATA
+            0xAA0003F3, // mov x19, x0
+            0x910023E0, // add x0, sp, #8
+            0xF9401021, // ldr x1, [x1, #0x20]
+            0x9400000D, // bl FastMutex_Lock
+            0x910023E1, // add x1, sp, #8
+            0xAA1303E0, // mov x0, x19
+            0x94000006, // bl Class_InitLocked
+            0x910023E0, // add x0, sp, #8
+            0x9400000C, // bl FastMutex_Unlock
+            0xA9414FFE, // ldp x30, x19, [sp, #0x10]
+            0x910083FF, // add sp, sp, #0x20
+            0xD65F03C0, // ret
+        ]),
+        new("Class_InitLocked", 0x10330, false,
+        [
+            0xD503201F, // nop
+            0xD503201F, // nop
+            0xD503201F, // nop
+            0xD65F03C0, // ret
+        ]),
+        new("FastMutex_Lock", 0x10340, false,
+        [
+            0xD503201F, // nop
+            0xD503201F, // nop
+            0xD503201F, // nop
+            0xD65F03C0, // ret
+        ]),
+        new("FastMutex_Unlock", 0x10350, false,
+        [
+            0xD503201F, // nop
+            0xD503201F, // nop
+            0xD503201F, // nop
+            0xD65F03C0, // ret
         ]),
     ];
 

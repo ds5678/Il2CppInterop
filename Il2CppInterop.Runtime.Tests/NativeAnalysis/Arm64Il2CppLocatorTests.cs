@@ -101,6 +101,15 @@ public class Arm64Il2CppLocatorTests
             Assert.That(locator.FindClassGetFieldDefaultValue(), Is.EqualTo(AddressOf("GlobalMetadata_GetFieldDefaultValue")));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void FindsClassInit_NotTheSetupFieldsLookalike(bool withUnwindInfo)
+    {
+        var locator = CreateLocator(withUnwindInfo, out var image);
+        using (image)
+            Assert.That(locator.FindClassInit(), Is.EqualTo(AddressOf("Class_Init")));
+    }
+
     [TestCase("Class_FromName")]
     [TestCase("MetadataCache_GetTypeInfoFromHandle")]
     [TestCase("MetadataCache_GetFieldDefaultValue")]
@@ -169,6 +178,7 @@ public class Arm64Il2CppLocatorTests
                 Assert.That(locator.FindGetTypeInfoFromTypeDefinitionIndex() - bias,
                     Is.EqualTo(AddressOf("GlobalMetadata_GetTypeInfoFromTypeDefinitionIndex")));
                 Assert.That(locator.FindClassGetFieldDefaultValue() - bias, Is.EqualTo(AddressOf("GlobalMetadata_GetFieldDefaultValue")));
+                Assert.That(locator.FindClassInit() - bias, Is.EqualTo(AddressOf("Class_Init")));
             });
         }
     }

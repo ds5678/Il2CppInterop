@@ -58,6 +58,10 @@ internal static unsafe class ClassInitializer
             Logger.Instance.LogTrace("GameAssembly.dll: 0x{Il2CppModuleAddress}", Il2CppModule.Module.BaseAddress.ToInt64().ToString("X2"));
             throw new NotSupportedException("Failed to use signature for Class::Init and a substitute cannot be found, please create an issue and report your unity version & game");
         }
+        // The signatures below are x86 machine code, and scanning the whole module isn't safe on Android/Linux.
+        if (Il2CppModule.IsArm64)
+            return Marshal.GetDelegateForFunctionPointer<d_ClassInit>((nint)Il2CppModule.Arm64Locator.FindClassInit());
+
         var pClassInit = s_ClassInitSignatures
             .Select(s => SignatureDefinition.FindSignatureInModule(Il2CppModule.Module, s))
             .FirstOrDefault(p => p != 0);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -111,6 +111,12 @@ public static class TrampolineBuilder
             {
                 throw new NotSupportedException($"Type {managedType.FullName} is not an Il2Cpp type.");
             }
+
+            // Mirror the real field layout so the struct is passed and returned per the platform ABI (HFAs on ARM64,
+            // SSE classes on System V x64); fall back to an opaque blob of the same size if it can't be mirrored.
+            var mirror = NativeStructTypes.TryGetMirror(nativeClassPtr);
+            if (mirror != null)
+                return mirror;
 
             var fixedSize = IL2CPP.il2cpp_class_value_size(nativeClassPtr, out _);
             return GetFixedSizeStructType(fixedSize);
