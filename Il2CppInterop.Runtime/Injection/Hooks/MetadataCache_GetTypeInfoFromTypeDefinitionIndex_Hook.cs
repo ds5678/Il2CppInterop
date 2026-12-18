@@ -122,6 +122,17 @@ internal unsafe class MetadataCache_GetTypeInfoFromTypeDefinitionIndex_Hook :
     [RequiresDynamicCode("")]
     public override IntPtr FindTargetMethod()
     {
+        // The x86 lookups below rely on x86 calling patterns; ARM64 has its own analysis (see Arm64Il2CppLocator).
+        if (Il2CppModule.IsArm64)
+            return (IntPtr)(long)Il2CppModule.Arm64Locator.FindGetTypeInfoFromTypeDefinitionIndex();
+
+        return FindTargetMethodX86();
+    }
+
+    [RequiresUnreferencedCode("")]
+    [RequiresDynamicCode("")]
+    private IntPtr FindTargetMethodX86()
+    {
         return FindGetTypeInfoFromTypeDefinitionIndex();
     }
 }
