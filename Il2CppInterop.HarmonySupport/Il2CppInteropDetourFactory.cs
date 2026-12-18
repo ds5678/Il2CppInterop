@@ -1,4 +1,4 @@
-using System.Diagnostics.CodeAnalysis;
+﻿using System.Diagnostics.CodeAnalysis;
 using Il2CppInterop.Common;
 using Il2CppInterop.Runtime.Injection;
 using Il2CppInterop.Runtime.Structs;
@@ -78,7 +78,7 @@ public sealed class Il2CppInteropDetourFactory(IDetourFactory? fallback = null) 
 
     public ICoreNativeDetour CreateNativeDetour(CreateNativeDetourRequest request)
     {
-        return _fallback.CreateNativeDetour(request);
+        return Il2CppNativeDetour.Create(request.Source, request.Target, $"0x{request.Source:X}", request.ApplyByDefault, _fallback);
     }
 
     public bool SupportsNativeDetourOrigEntrypoint => true;

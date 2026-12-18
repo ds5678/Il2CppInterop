@@ -174,7 +174,8 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
 
         _detour = DetourFactory.Current.CreateDetour(Source, Target);
 
-        _nativeDetour = DetourFactory.Current.CreateNativeDetour(NativeSource.MethodPointer, Marshal.GetFunctionPointerForDelegate(_thunkDelegate));
+        _nativeDetour = Il2CppNativeDetour.Create(NativeSource.MethodPointer, Marshal.GetFunctionPointerForDelegate(_thunkDelegate),
+            $"{Source.DeclaringType?.FullName}::{Source.Name}", apply: true, DetourFactory.Current);
         if (!_nativeDetour.HasOrigEntrypoint)
         {
             throw new Exception("HasOrigEntrypoint has to be true");

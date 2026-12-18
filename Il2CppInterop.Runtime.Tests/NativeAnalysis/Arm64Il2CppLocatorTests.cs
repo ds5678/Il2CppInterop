@@ -136,6 +136,28 @@ public class Arm64Il2CppLocatorTests
             Assert.That(locator.IsSafeToHook(AddressOf(name), out var reason), Is.True, reason);
     }
 
+    [TestCase("Class_FromName")]
+    [TestCase("MetadataCache_GetTypeInfoFromHandle")]
+    [TestCase("Field_StaticGetValue")]
+    public void AllowsThunksWhenTheProviderCanPatchFourBytes(string name)
+    {
+        using var image = ElfImage.FromFileBytes(s_WithUnwindInfo);
+        var locator = new Arm64Il2CppLocator(image, SyntheticElf.Exports(), minimumPatchSize: 4);
+
+        Assert.That(locator.IsSafeToHook(AddressOf(name), out var reason), Is.True, reason);
+    }
+
+    [TestCase(16)]
+    [TestCase(4)]
+    public void RefusesFunctionsThatLoopBackToTheirEntry(int minimumPatchSize)
+    {
+        using var image = ElfImage.FromFileBytes(s_WithUnwindInfo);
+        var locator = new Arm64Il2CppLocator(image, SyntheticElf.Exports(), minimumPatchSize: minimumPatchSize);
+
+        Assert.That(locator.IsSafeToHook(AddressOf("Loop_ToEntry"), out var reason), Is.False);
+        Assert.That(reason, Does.Contain("back to the start"));
+    }
+
     [Test]
     public void RefusesToHookTheMiddleOfAFunction()
     {

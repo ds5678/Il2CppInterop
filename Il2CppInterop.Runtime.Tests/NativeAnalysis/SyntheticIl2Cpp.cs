@@ -352,6 +352,13 @@ internal static class SyntheticIl2Cpp
             0xD503201F, // nop
             0xD65F03C0, // ret
         ]),
+        new("Loop_ToEntry", 0x10360, false,
+        [
+            0x71000400, // subs w0, w0, #1
+            0x54FFFFE1, // b.ne Loop_ToEntry
+            0x2A1F03E0, // mov w0, wzr
+            0xD65F03C0, // ret
+        ]),
     ];
 
     public static SyntheticFunction Get(string name) => Functions.Single(f => f.Name == name);
