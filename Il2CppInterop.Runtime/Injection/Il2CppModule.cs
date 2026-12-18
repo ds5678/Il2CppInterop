@@ -12,10 +12,7 @@ internal static class Il2CppModule
 {
     private static readonly string[] s_ModuleNames = ["GameAssembly.dll", "GameAssembly.dylib", "GameAssembly.so", "UserAssembly.dll", "libil2cpp.so"];
 
-    private static readonly Lazy<ProcessModule> s_Module = new(() => Process.GetCurrentProcess()
-        .Modules.OfType<ProcessModule>()
-        .Single(x => x.ModuleName != null && s_ModuleNames.Any(name => string.Equals(x.ModuleName, name, StringComparison.OrdinalIgnoreCase))));
-
+    private static readonly Lazy<ProcessModule> s_Module = new(FindModule);
 
     private static readonly Lazy<Arm64Il2CppLocator> s_Arm64Locator = new(CreateArm64Locator);
 
@@ -44,15 +41,40 @@ internal static class Il2CppModule
         return NativeLibrary.TryGetExport(Handle, name, out address);
     }
 
+    /// <summary>
+    /// The process module that contains the IL2CPP exports the imports are bound to.
+    /// </summary>
+    /// <remarks>
+    /// Selecting by name isn't enough: on Linux and Android, .NET builds <c>Process.Modules</c> from <c>/proc/self/maps</c>
+    /// and lists a library once per run of adjacent mappings, so a single libil2cpp.so can show up several times (with
+    /// the later entries starting in the middle of the image), and a second copy of the library could be loaded from
+    /// elsewhere. The entry that contains an export address is the code of the library actually in use.
+    /// </remarks>
+    private static ProcessModule FindModule()
+    {
+        var modules = Process.GetCurrentProcess().Modules.OfType<ProcessModule>().ToList();
+        if (TryGetExport(nameof(IL2CPP.il2cpp_class_from_name), out var anchor))
+        {
+            var containing = modules.FirstOrDefault(m =>
+                (ulong)anchor >= (ulong)m.BaseAddress && (ulong)anchor - (ulong)m.BaseAddress < (ulong)m.ModuleMemorySize);
+            if (containing != null)
+                return containing;
+        }
+
+        return modules
+            .Where(x => x.ModuleName != null && s_ModuleNames.Any(name => string.Equals(x.ModuleName, name, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(x => (ulong)x.BaseAddress)
+            .FirstOrDefault()
+            ?? throw new DllNotFoundException("Couldn't find the IL2CPP module in the process module list");
+    }
+
     private static Arm64Il2CppLocator CreateArm64Locator()
     {
-        // Any export will do to find the image the IL2CPP API lives in.
+        // Any export will do to find the image the IL2CPP API lives in. TryGetImageBase uses dladdr, or
+        // /proc/self/maps if that isn't usable; Process.Modules isn't a reliable source of the image start.
         var anchor = GetExport(nameof(IL2CPP.il2cpp_class_from_name));
         if (!NativeModuleInfo.TryGetImageBase(anchor, out var imageBase))
-        {
-            // Fall back to the process module list (/proc/self/maps on Linux and Android)
-            imageBase = Module.BaseAddress;
-        }
+            throw new DllNotFoundException($"Couldn't find the image containing the IL2CPP export at 0x{anchor:X}");
 
         ElfImage image;
         try

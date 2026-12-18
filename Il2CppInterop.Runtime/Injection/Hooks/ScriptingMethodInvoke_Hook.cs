@@ -1,7 +1,5 @@
-using System;
+﻿using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
-using System.IO;
 using System.Runtime.InteropServices;
 using Il2CppInterop.Common;
 using Il2CppInterop.Runtime.Injection.NativeAnalysis;
@@ -89,11 +87,9 @@ internal unsafe class ScriptingMethodInvoke_Hook : Hook<ScriptingMethodInvoke_Ho
             return IntPtr.Zero;
         }
 
+        // dladdr, or /proc/self/maps if that isn't usable
         if (!NativeModuleInfo.TryGetImage(anchor, out var imageBase, out var path) || string.IsNullOrEmpty(path))
-        {
-            if (!TryFindMappingFromProcMaps(anchor, out imageBase, out path))
-                return IntPtr.Zero;
-        }
+            return IntPtr.Zero;
 
         var loadBias = ElfImage.FromLoadedModule(imageBase).LoadBias;
         Logger.Instance.LogTrace("{Library}: {Path}, base 0x{Base}, load bias 0x{Bias}", LibraryName, path,
@@ -118,46 +114,5 @@ internal unsafe class ScriptingMethodInvoke_Hook : Hook<ScriptingMethodInvoke_Ho
         }
 
         return (IntPtr)(long)(loadBias + target.Value);
-    }
-
-    /// <summary>Fallback when dladdr isn't usable: find the file mapping that contains <paramref name="address"/>.</summary>
-    private static bool TryFindMappingFromProcMaps(IntPtr address, out IntPtr imageBase, out string? path)
-    {
-        imageBase = IntPtr.Zero;
-        path = null;
-        if (!File.Exists("/proc/self/maps"))
-            return false;
-
-        string? mappedPath = null;
-        foreach (var line in File.ReadLines("/proc/self/maps"))
-        {
-            // start-end perms offset dev inode path
-            var parts = line.Split(' ', 6, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 6) continue;
-            var range = parts[0].Split('-');
-            var start = ulong.Parse(range[0], NumberStyles.HexNumber);
-            var end = ulong.Parse(range[1], NumberStyles.HexNumber);
-            if ((ulong)address >= start && (ulong)address < end)
-            {
-                mappedPath = parts[5].Trim();
-                break;
-            }
-        }
-
-        if (mappedPath == null || !mappedPath.EndsWith(".so", StringComparison.Ordinal))
-            return false;
-
-        // The ELF header lives in the lowest mapping of the file with file offset 0.
-        foreach (var line in File.ReadLines("/proc/self/maps"))
-        {
-            var parts = line.Split(' ', 6, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 6 || parts[5].Trim() != mappedPath || ulong.Parse(parts[2], NumberStyles.HexNumber) != 0)
-                continue;
-            imageBase = (IntPtr)(long)ulong.Parse(parts[0].Split('-')[0], NumberStyles.HexNumber);
-            path = mappedPath;
-            return true;
-        }
-
-        return false;
     }
 }
