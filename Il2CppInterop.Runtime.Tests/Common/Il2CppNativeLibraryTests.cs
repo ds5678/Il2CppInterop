@@ -20,6 +20,13 @@ public class Il2CppNativeLibraryTests
     }
 
     [Test]
+    public void WriteBarriersAreOffWithoutAnIl2CppLibrary()
+    {
+        Assert.That(() => IL2CPP.UsesWriteBarriers, Throws.Nothing);
+        Assert.That(IL2CPP.UsesWriteBarriers, Is.False);
+    }
+
+    [Test]
     public void SetHandleRejectsNull()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => Il2CppNativeLibrary.SetHandle(0));
