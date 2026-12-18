@@ -20,10 +20,8 @@ internal static class Il2CppModule
 
     private static IntPtr Handle => Il2CppNativeLibrary.Handle;
 
-    /// <summary>True when the internal hook targets must be located with the ARM64 analysis instead of the x86 one.</summary>
     internal static bool IsArm64 => RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
 
-    /// <summary>Locator for internal IL2CPP functions on ARM64 (ELF images: Android and Linux).</summary>
     internal static Arm64Il2CppLocator Arm64Locator => s_Arm64Locator.Value;
 
     internal static IntPtr GetExport(string name)
@@ -41,15 +39,7 @@ internal static class Il2CppModule
         return NativeLibrary.TryGetExport(Handle, name, out address);
     }
 
-    /// <summary>
-    /// The process module that contains the IL2CPP exports the imports are bound to.
-    /// </summary>
-    /// <remarks>
-    /// Selecting by name isn't enough: on Linux and Android, .NET builds <c>Process.Modules</c> from <c>/proc/self/maps</c>
-    /// and lists a library once per run of adjacent mappings, so a single libil2cpp.so can show up several times (with
-    /// the later entries starting in the middle of the image), and a second copy of the library could be loaded from
-    /// elsewhere. The entry that contains an export address is the code of the library actually in use.
-    /// </remarks>
+    // On Linux and Android, searching modules by name could lead to multiple results for the same library, this checks a different way.
     private static ProcessModule FindModule()
     {
         var modules = Process.GetCurrentProcess().Modules.OfType<ProcessModule>().ToList();
@@ -70,8 +60,6 @@ internal static class Il2CppModule
 
     private static Arm64Il2CppLocator CreateArm64Locator()
     {
-        // Any export will do to find the image the IL2CPP API lives in. TryGetImageBase uses dladdr, or
-        // /proc/self/maps if that isn't usable; Process.Modules isn't a reliable source of the image start.
         var anchor = GetExport(nameof(IL2CPP.il2cpp_class_from_name));
         if (!NativeModuleInfo.TryGetImageBase(anchor, out var imageBase))
             throw new DllNotFoundException($"Couldn't find the image containing the IL2CPP export at 0x{anchor:X}");

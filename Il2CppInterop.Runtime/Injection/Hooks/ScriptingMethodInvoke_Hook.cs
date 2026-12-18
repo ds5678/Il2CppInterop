@@ -8,20 +8,12 @@ using Microsoft.Extensions.Logging;
 namespace Il2CppInterop.Runtime.Injection.Hooks;
 
 /// <summary>
-/// Android only: guards Unity's <c>scripting_method_invoke</c> (in libunity.so) against a null method.
+/// Android only: guards Unity's <c>scripting_method_invoke</c> (in libunity.so) against a null method which can occur after replacing libunity.so with an unstripped variant.
+/// Unity will abort execution in many cases without this hook.
 /// </summary>
 /// <remarks>
 /// <para>
-/// When the engine invokes a managed method that was stripped from the build (for example a message on an injected
-/// type), it ends up calling <c>scripting_method_invoke</c> with a null <c>ScriptingMethodPtr</c> and crashes. The
-/// detour returns null for that case instead.
-/// </para>
-/// <para>
-/// <c>scripting_method_invoke</c> isn't exported, and release builds of libunity.so have no <c>.symtab</c>. The
-/// LemonLoader patcher replaces libunity.so with Unity's unstripped build of the same version, whose
-/// <c>.symtab</c> has it; since <c>.symtab</c> isn't mapped, it's read from the file on disk (or from the APK, for
-/// libraries loaded from inside it). Before trusting the file, we check that its <c>JNI_OnLoad</c> lines up with
-/// the one in memory. With a stock libunity.so the hook is skipped with a warning.
+/// Based on <see href="https://github.com/All-Of-Us-Mods/FusionCore/blob/main/fusionApp/src/main/jni/fusion/src/hooking/libunity.cpp">the work of xtracube and co.</see>
 /// </para>
 /// </remarks>
 internal unsafe class ScriptingMethodInvoke_Hook : Hook<ScriptingMethodInvoke_Hook.MethodDelegate>
@@ -57,7 +49,6 @@ internal unsafe class ScriptingMethodInvoke_Hook : Hook<ScriptingMethodInvoke_Ho
         return Original(method, obj, arguments, exception, convertArguments);
     }
 
-    /// <summary>This hook is optional: a missing target is logged instead of aborting injection.</summary>
     public override void TargetMethodNotFound()
     {
         Logger.Instance.LogWarning(
@@ -97,7 +88,6 @@ internal unsafe class ScriptingMethodInvoke_Hook : Hook<ScriptingMethodInvoke_Ho
 
         var symbols = ElfFileSymbols.Find(path!, AnchorSymbol, TargetSymbol);
 
-        // Make sure the file we read is the library that is actually loaded.
         if (!symbols.TryGetValue(AnchorSymbol, out var fileAnchor) || loadBias + fileAnchor.Value != (ulong)anchor)
         {
             Logger.Instance.LogWarning("{Path} doesn't match the loaded {Library}; not hooking scripting_method_invoke", path, LibraryName);

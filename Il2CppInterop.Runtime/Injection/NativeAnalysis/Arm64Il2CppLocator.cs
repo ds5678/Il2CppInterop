@@ -9,22 +9,6 @@ namespace Il2CppInterop.Runtime.Injection.NativeAnalysis;
 /// <summary>
 /// Locates the internal IL2CPP functions that the injection hooks patch, on ARM64 builds of libil2cpp.
 /// </summary>
-/// <remarks>
-/// <para>
-/// The x86 lookups take "the Nth call target" of some exported function. That falls apart on ARM64, where clang
-/// tail-calls almost everything, ends functions in <c>b</c> instead of <c>ret</c>, uses <c>b</c> for local jumps,
-/// takes conditional tail calls (<c>tbnz w8, #6, Field::GetDefaultFieldValue</c>), and folds one-line wrappers
-/// such as <c>Class::FromName</c> or the <c>MetadataCache::*</c> forwarders into 4-byte <c>b</c> thunks laid out
-/// back to back. Hooking such a thunk writes the detour over its neighbours and crashes somewhere unrelated.
-/// </para>
-/// <para>
-/// Instead, each lookup here follows the call chain that the libil2cpp source defines for every supported Unity
-/// version, choosing calls by what they pass (e.g. "x0 is still the field and x1 points at a stack local")
-/// rather than by their position, follows argument-preserving thunks through to the real body using exact
-/// function bounds from the unwind tables, and finally checks the result against a fingerprint of the function
-/// body plus a hook safety check.
-/// </para>
-/// </remarks>
 internal sealed class Arm64Il2CppLocator
 {
     /// <summary>
@@ -185,11 +169,11 @@ internal sealed class Arm64Il2CppLocator
         return address;
     }
 
-    // ------------------------------------------------------------------------------------------------------------
+    //
     // Class::FromIl2CppType(const Il2CppType* type, bool throwOnError)
     //
     // il2cpp_class_from_il2cpp_type(type) { return Class::FromIl2CppType(type /*, throwOnError = true */); }
-    // ------------------------------------------------------------------------------------------------------------
+    //
 
     public ulong FindClassFromIl2CppType()
     {
@@ -216,13 +200,13 @@ internal sealed class Arm64Il2CppLocator
         return Finish(name, target);
     }
 
-    // ------------------------------------------------------------------------------------------------------------
+    //
     // Class::FromName(image, namespaze, name) { return Image::ClassFromName(image, namespaze, name); }
     //
     // Class::FromName is a one-instruction thunk (sometimes literally "b #+4" into Image::ClassFromName), so the
     // function that can actually be hooked is Image::ClassFromName. Every internal caller of Class::FromName ends
     // up there as well.
-    // ------------------------------------------------------------------------------------------------------------
+    //
 
     public ulong FindClassFromName()
     {
@@ -260,7 +244,7 @@ internal sealed class Arm64Il2CppLocator
         return FollowForwarders(candidates[0], argumentCount);
     }
 
-    // ------------------------------------------------------------------------------------------------------------
+    //
     // MetadataCache::GetTypeInfoFromTypeDefinitionIndex(TypeDefinitionIndex index)   (GlobalMetadata:: in 2020.2+)
     //
     //   il2cpp_image_get_class(image, i) -> Image::GetType(image, i)
@@ -273,7 +257,7 @@ internal sealed class Arm64Il2CppLocator
     // GetTypeInfoFromTypeDefinitionIndex: "if (index == -1) return NULL; ... s_TypeInfoDefinitionTable[index]",
     // i.e. a "cmn w0, #1" on the incoming index and an 8-byte scaled load indexed by it from a table pointer that
     // is itself loaded from a global.
-    // ------------------------------------------------------------------------------------------------------------
+    //
 
     public ulong FindGetTypeInfoFromTypeDefinitionIndex()
     {
@@ -413,7 +397,7 @@ internal sealed class Arm64Il2CppLocator
         return false;
     }
 
-    // ------------------------------------------------------------------------------------------------------------
+    //
     // Class::GetFieldDefaultValue(const FieldInfo* field, const Il2CppType** type)
     //
     //   il2cpp_field_static_get_value(field, value) -> Field::StaticGetValue(field, value)
@@ -429,7 +413,7 @@ internal sealed class Arm64Il2CppLocator
     // We look for the LITERAL test semantically (a test of bit 6 of the byte at field->type + 8, the low byte of
     // Il2CppType::attrs), take the literal path, and pick the first call that passes the field in x0 and a stack
     // address in x1 (the "&type" out parameter), stepping into GetDefaultFieldValue if it wasn't inlined.
-    // ------------------------------------------------------------------------------------------------------------
+    //
 
     private const int FieldInfoTypeOffset = 8; // FieldInfo { const char* name; const Il2CppType* type; ... }
     private const int Il2CppTypeAttrsOffset = 8; // Il2CppType { void* data; uint16_t attrs; ... }
@@ -564,7 +548,7 @@ internal sealed class Arm64Il2CppLocator
         return false;
     }
 
-    // ------------------------------------------------------------------------------------------------------------
+    //
     // Class::Init(Il2CppClass* klass)
     //
     //   if (!klass->initialized) { FastAutoLock lock(&g_MetadataLock); InitLocked(klass, lock); }
@@ -573,7 +557,7 @@ internal sealed class Arm64Il2CppLocator
     // The fingerprint doesn't depend on where the "initialized" bit lives (it moves between versions): a bit test on a
     // field of klass, and a call that passes klass plus a stack address (the lock) to InitLocked.
     // If that route doesn't produce a match, other exports that initialise their class argument vote on a candidate.
-    // ------------------------------------------------------------------------------------------------------------
+    //
 
     private static readonly string[] s_ClassInitVoters =
     [
@@ -674,10 +658,7 @@ internal sealed class Arm64Il2CppLocator
             e.IsDirectTransfer && e.Registers[0].IsArgument(0) && e.Registers[1].IsStackAddress);
     }
 
-    // ------------------------------------------------------------------------------------------------------------
     // Fallback: fingerprint scan over every function in the unwind table
-    // ------------------------------------------------------------------------------------------------------------
-
     private ulong ScanForUniqueFunction(Func<Arm64Function, bool> fingerprint, int maxInstructions, string name)
     {
         if (_functions == null)

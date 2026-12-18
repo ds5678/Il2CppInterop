@@ -25,7 +25,7 @@ internal static class Hook
         FromIl2CppTypeHook.ApplyHook();
         FromNameHook.ApplyHook();
 
-        // Only needed (and only locatable) with LemonLoader's unstripped libunity.so on Android.
+        // Only required for Android apps that unstrip libunity.so
         if (OperatingSystem.IsAndroid())
             ScriptingMethodInvokeHook.ApplyHook();
     }

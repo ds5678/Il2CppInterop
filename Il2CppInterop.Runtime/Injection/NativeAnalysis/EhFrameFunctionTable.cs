@@ -14,12 +14,6 @@ namespace Il2CppInterop.Runtime.Injection.NativeAnalysis;
 /// PT_GNU_EH_FRAME segment that the loader maps read-only, so the table can be read straight from memory without
 /// section headers or the file on disk.
 /// </para>
-/// <para>
-/// Knowing where a function really starts and ends is what makes ARM64 analysis reliable: a branch whose target
-/// lies outside the current function is a tail call rather than a local jump, a function that is only 4 or 8 bytes
-/// long is a thunk that must be followed instead of hooked, and a hook target can be checked to be large enough for
-/// the detour patch.
-/// </para>
 /// </remarks>
 internal sealed class EhFrameFunctionTable
 {

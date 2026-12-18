@@ -9,27 +9,12 @@ namespace Il2CppInterop.Common;
 /// <summary>
 /// Locates the native IL2CPP runtime library that the <see cref="IL2CPP"/> imports bind to.
 /// </summary>
-/// <remarks>
-/// <para>
-/// The imports are declared against <see cref="ImportName"/> (<c>GameAssembly</c>), which is what the library is
-/// called on Windows, Linux and macOS desktop players. Android players ship it as <c>libil2cpp.so</c> instead (and
-/// some games use <c>UserAssembly.dll</c>), so the default probing fails there.
-/// </para>
-/// <para>
-/// Rather than declaring every import several times, this class registers a handler for
-/// <see cref="AssemblyLoadContext.ResolvingUnmanagedDll"/>, which the runtime only raises after its own probing
-/// (and any <see cref="NativeLibrary.SetDllImportResolver"/> resolver the host installed) failed to find
-/// <c>GameAssembly</c>. The handler then supplies the real library. Hosts that already have a handle can provide it
-/// with <see cref="SetHandle"/>.
-/// </para>
-/// </remarks>
 public static class Il2CppNativeLibrary
 {
     /// <summary>The library name used by the <see cref="IL2CPP"/> imports.</summary>
     public const string ImportName = "GameAssembly";
 
-    // Tried in order when GameAssembly itself can't be found. On Android, loading a library by the soname of an
-    // already-loaded library returns the existing handle.
+    // Tried in order when GameAssembly itself can't be found.
     private static readonly string[] s_CandidateNames =
     [
         "libil2cpp.so",
