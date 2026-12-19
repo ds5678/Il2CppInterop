@@ -11,12 +11,12 @@ internal readonly record struct TrampolineSignatureHash
     private readonly UInt128 _hash;
 
     [RequiresDynamicCode("")]
-    public TrampolineSignatureHash(MethodInfo methodInfo)
+    public TrampolineSignatureHash(MethodBase method)
     {
         XxHash128 hash = new();
-        hash.Append(methodInfo.IsStatic);
-        hash.Append(TrampolineBuilder.GetNativeType(methodInfo.ReturnType).FullName);
-        foreach (var parameter in methodInfo.GetParameters())
+        hash.Append(method.IsStatic);
+        hash.Append(TrampolineBuilder.GetNativeType(TrampolineBuilder.GetReturnType(method)).FullName);
+        foreach (var parameter in method.GetParameters())
         {
             hash.Append(TrampolineBuilder.GetNativeType(parameter.ParameterType).FullName);
         }

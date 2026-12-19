@@ -21,6 +21,10 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
 
     internal readonly INativeMethodInfoStruct _nativeSourceClone;
     private readonly Delegate _thunkDelegate;
+    private readonly MethodInfo? _managedConstructorEntry;
+
+    private MethodInfo? _allocateObject;
+    private ConstructorInfo? _pointerConstructor;
 
     internal ICoreDetour? _detour;
     internal ICoreNativeDetour? _nativeDetour;
@@ -51,10 +55,15 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
         SourceMethodCloneIL = CopyOriginal();
         SourceMethodClone = SourceMethodCloneIL.Generate();
 
+        if (_allocateObject != null)
+        {
+            _managedConstructorEntry = GenerateManagedConstructorEntry();
+        }
+
         try
         {
             var thunk = GenerateNativeToManagedThunk().Generate();
-            var thunkDelegateType = TrampolineBuilder.GetOrCreateDelegateType((MethodInfo)source);
+            var thunkDelegateType = TrampolineBuilder.GetOrCreateDelegateType(source);
             _thunkDelegate = thunk.CreateDelegate(thunkDelegateType);
         }
         catch (Exception e)
@@ -74,6 +83,11 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
             dmd.Definition.Name = "RuntimeModified_" + dmd.Definition.Name;
 
             var cursor = new ILCursor(new ILContext(dmd.Definition));
+
+            if (Source is ConstructorInfo)
+            {
+                RemoveObjectAllocation(cursor);
+            }
 
             foreach (var instr in cursor.Instrs)
             {
@@ -104,6 +118,49 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
             Logger.Instance.LogError(e, "Exception during creating runtime modified original");
             throw;
         }
+    }
+
+    // Native callers pass an object they've already allocated, so the clone mustn't allocate one;
+    // managed callers allocate in _managedConstructorEntry instead.
+    [RequiresUnreferencedCode("")]
+    private void RemoveObjectAllocation(ILCursor cursor)
+    {
+        MethodReference? allocateObject = null;
+        MethodReference? pointerConstructor = null;
+        if (!cursor.TryGotoNext(
+                x => x.MatchLdarg(0),
+                x => x.MatchCall(out allocateObject) &&
+                     allocateObject.Name == nameof(ObjectPointer.New) &&
+                     allocateObject.DeclaringType.FullName == typeof(ObjectPointer).FullName,
+                x => x.MatchCall(out pointerConstructor) && pointerConstructor.Name == ".ctor"))
+        {
+            return;
+        }
+
+        _allocateObject = (MethodInfo)allocateObject!.ResolveReflection();
+        _pointerConstructor = (ConstructorInfo)pointerConstructor!.ResolveReflection();
+        cursor.RemoveRange(3);
+    }
+
+    [RequiresDynamicCode("")]
+    private MethodInfo GenerateManagedConstructorEntry()
+    {
+        var parameters = Source.GetParameters();
+        var dmd = new DynamicMethodDefinition("(managed ctor) " + Source.Name, typeof(void),
+            [Source.DeclaringType!, .. parameters.Select(x => x.ParameterType)]);
+
+        var il = dmd.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Call, _allocateObject!);
+        il.Emit(OpCodes.Call, _pointerConstructor!);
+        for (var i = 0; i <= parameters.Length; i++)
+        {
+            il.Emit(OpCodes.Ldarg, i);
+        }
+        il.Emit(OpCodes.Call, Target);
+        il.Emit(OpCodes.Ret);
+
+        return dmd.Generate();
     }
 
     [RequiresUnreferencedCode("")]
@@ -172,7 +229,7 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
             _nativeDetour.Dispose();
         }
 
-        _detour = DetourFactory.Current.CreateDetour(Source, Target);
+        _detour = DetourFactory.Current.CreateDetour(Source, _managedConstructorEntry ?? Target);
 
         _nativeDetour = DetourFactory.Current.CreateNativeDetour(NativeSource.MethodPointer, Marshal.GetFunctionPointerForDelegate(_thunkDelegate));
         if (!_nativeDetour.HasOrigEntrypoint)

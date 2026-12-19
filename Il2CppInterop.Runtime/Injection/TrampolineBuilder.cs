@@ -124,13 +124,13 @@ public static class TrampolineBuilder
     }
 
     [RequiresUnreferencedCode("")]
-    public static Type GetOrCreateDelegateType(MethodInfo monoMethod)
+    public static Type GetOrCreateDelegateType(MethodBase monoMethod)
     {
         return ourDelegateTypes.GetOrAdd(new TrampolineSignatureHash(monoMethod), CreateDelegateType, monoMethod);
     }
 
     [RequiresUnreferencedCode("")]
-    private static Type CreateDelegateType(TrampolineSignatureHash signatureHash, MethodInfo monoMethod)
+    private static Type CreateDelegateType(TrampolineSignatureHash signatureHash, MethodBase monoMethod)
     {
         var typeName = $"Il2CppToManagedDelegate_{signatureHash}";
 
@@ -143,11 +143,12 @@ public static class TrampolineBuilder
             .SetImplementationFlags(MethodImplAttributes.CodeTypeMask);
 
         var parameterTypes = GetNativeParameters(monoMethod);
+        var nativeReturnType = GetNativeType(GetReturnType(monoMethod));
 
         newType.DefineMethod("Invoke",
             MethodAttributes.HideBySig | MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Public,
             CallingConventions.HasThis,
-            GetNativeType(monoMethod.ReturnType),
+            nativeReturnType,
             parameterTypes)
             .SetImplementationFlags(MethodImplAttributes.CodeTypeMask);
 
@@ -161,14 +162,16 @@ public static class TrampolineBuilder
         newType.DefineMethod("EndInvoke",
             MethodAttributes.HideBySig | MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Public,
             CallingConventions.HasThis,
-            GetNativeType(monoMethod.ReturnType),
+            nativeReturnType,
             [typeof(IAsyncResult)])
             .SetImplementationFlags(MethodImplAttributes.CodeTypeMask);
 
         return newType.CreateType();
     }
 
-    private static Type[] GetNativeParameters(MethodInfo monoMethod) =>
+    internal static Type GetReturnType(MethodBase method) => method is MethodInfo methodInfo ? methodInfo.ReturnType : typeof(void);
+
+    private static Type[] GetNativeParameters(MethodBase monoMethod) =>
     [
         ..(ReadOnlySpan<Type>)(monoMethod.IsStatic ? [] : [typeof(IntPtr)]),
         ..monoMethod.GetParameters().Select(it => GetNativeType(it.ParameterType)),
