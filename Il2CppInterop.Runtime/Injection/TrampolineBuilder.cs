@@ -178,7 +178,8 @@ public static class TrampolineBuilder
     [RequiresUnreferencedCode("")]
     internal static Delegate CreateTrampoline(MethodInfo monoMethod, bool callVirt)
     {
-        Debug.Assert(monoMethod.DeclaringType is not null);
+        // DelegateSupport passes static DynamicMethods, which have no declaring type
+        Debug.Assert(monoMethod.IsStatic || monoMethod.DeclaringType is not null);
 
         var nativeReturnType = GetNativeType(monoMethod.ReturnType);
         var nativeParameterTypes = GetNativeParameters(monoMethod);
@@ -208,7 +209,7 @@ public static class TrampolineBuilder
         if (!monoMethod.IsStatic)
         {
             body.Emit(OpCodes.Ldarg_0);
-            if (monoMethod.DeclaringType.IsValueType)
+            if (monoMethod.DeclaringType!.IsValueType)
             {
                 // Need to store the value in a local variable so that we can pass a reference to the managed method
                 thisVariable = body.DeclareLocal(monoMethod.DeclaringType);
@@ -259,7 +260,7 @@ public static class TrampolineBuilder
         if (thisVariable != null)
         {
             // Copy any changes to the value type back to the pointer passed by il2cpp
-            Debug.Assert(monoMethod.DeclaringType.IsValueType);
+            Debug.Assert(monoMethod.DeclaringType!.IsValueType);
             body.Emit(OpCodes.Ldloc, thisVariable);
             body.Emit(OpCodes.Ldarg_0);
             body.Emit(OpCodes.Conv_U);
