@@ -79,7 +79,7 @@ internal unsafe class ScriptingMethodInvoke_Hook : Hook<ScriptingMethodInvoke_Ho
         }
 
         // dladdr, or /proc/self/maps if that isn't usable
-        if (!NativeModuleInfo.TryGetImage(anchor, out var imageBase, out var path) || string.IsNullOrEmpty(path))
+        if (!UnixModuleInfo.TryGetImage(anchor, out var imageBase, out var path) || string.IsNullOrEmpty(path))
             return IntPtr.Zero;
 
         var loadBias = ElfImage.FromLoadedModule(imageBase).LoadBias;

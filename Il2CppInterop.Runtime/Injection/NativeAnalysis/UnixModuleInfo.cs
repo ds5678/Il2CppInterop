@@ -10,7 +10,7 @@ namespace Il2CppInterop.Runtime.Injection.NativeAnalysis;
 /// Finds the image a loaded code address belongs to: via <c>dladdr</c> (Android, Linux, macOS), falling back to
 /// <c>/proc/self/maps</c> on Linux and Android.
 /// </summary>
-internal static unsafe class NativeModuleInfo
+internal static unsafe class UnixModuleInfo
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct DlInfo

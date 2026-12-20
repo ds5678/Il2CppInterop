@@ -79,7 +79,7 @@ internal static class Il2CppModule
             return null;
 
         if (!Il2CppNativeLibrary.TryGetExport(nameof(IL2CPP.il2cpp_class_from_name), out var anchor) ||
-            !NativeModuleInfo.TryGetImageBase(anchor, out var imageBase))
+            !UnixModuleInfo.TryGetImageBase(anchor, out var imageBase))
             return null;
 
         try
