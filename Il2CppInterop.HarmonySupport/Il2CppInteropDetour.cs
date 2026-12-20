@@ -18,6 +18,11 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
 {
     private static readonly MethodInfo ReportExceptionMethodInfo
         = typeof(Il2CppInteropDetour).GetMethod(nameof(ReportException), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo IsInstanceOfMethodInfo
+        = typeof(Il2CppInteropDetour).GetMethod(nameof(IsInstanceOf), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    // Holds the original entry point for the identical code folding fallback in the thunk
+    private readonly IntPtr _origEntrypointCell = Marshal.AllocHGlobal(IntPtr.Size);
 
     internal readonly INativeMethodInfoStruct _nativeSourceClone;
     private readonly Delegate _thunkDelegate;
@@ -180,6 +185,7 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
             throw new Exception("HasOrigEntrypoint has to be true");
         }
         _nativeSourceClone.MethodPointer = _nativeDetour.OrigEntrypoint;
+        Marshal.WriteIntPtr(_origEntrypointCell, _nativeDetour.OrigEntrypoint);
     }
 
     public void Undo()
@@ -194,6 +200,7 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
         _nativeDetour?.Dispose();
 
         Marshal.FreeHGlobal(_nativeSourceClone.Pointer);
+        Marshal.FreeHGlobal(_origEntrypointCell);
     }
 
     private static Type GetReturnType(MethodBase methodOrConstructor)
@@ -241,6 +248,31 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
         );
 
         var il = dmd.GetILGenerator();
+
+        // Identical code folding: another method may share this native body, so forward its calls to the original
+        var declaringClass = !Source.IsStatic && !Source.DeclaringType!.IsValueType
+            ? Il2CppType.GetClassPointer(Source.DeclaringType)
+            : IntPtr.Zero;
+        if (declaringClass != IntPtr.Zero)
+        {
+            var managedCall = il.DefineLabel();
+            il.Emit(OpCodes.Ldarg, paramStartIndex - 1);
+            il.Emit(OpCodes.Ldc_I8, declaringClass.ToInt64());
+            il.Emit(OpCodes.Conv_I);
+            il.Emit(OpCodes.Call, IsInstanceOfMethodInfo);
+            il.Emit(OpCodes.Brtrue, managedCall);
+            for (var i = 0; i < unmanagedParams.Length; i++)
+            {
+                il.Emit(OpCodes.Ldarg, i);
+            }
+            il.Emit(OpCodes.Ldc_I8, _origEntrypointCell.ToInt64());
+            il.Emit(OpCodes.Conv_I);
+            il.Emit(OpCodes.Ldind_I);
+            EmitUnmanagedCalli(dmd, unmanagedReturnType, unmanagedParams);
+            il.Emit(OpCodes.Ret);
+            il.MarkLabel(managedCall);
+        }
+
         il.BeginExceptionBlock();
 
         if (!Source.IsStatic)
@@ -282,6 +314,21 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
 
         return dmd;
     }
+
+    // MonoMod's ILGenerator doesn't support unmanaged calli
+    private static void EmitUnmanagedCalli(DynamicMethodDefinition dmd, Type returnType, Type[] parameterTypes)
+    {
+        var module = dmd.Definition.Module;
+        var callSite = new CallSite(module.ImportReference(returnType)) { CallingConvention = MethodCallingConvention.C };
+        foreach (var parameterType in parameterTypes)
+        {
+            callSite.Parameters.Add(new ParameterDefinition(module.ImportReference(parameterType)));
+        }
+        dmd.Definition.Body.Instructions.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Calli, callSite));
+    }
+
+    private static bool IsInstanceOf(IntPtr obj, IntPtr klass) =>
+        obj == IntPtr.Zero || IL2CPP.il2cpp_class_is_assignable_from(klass, IL2CPP.il2cpp_object_get_class(obj));
 
     private static void ReportException(Exception ex) =>
         Logger.Instance.LogError(ex, "During invoking native->managed trampoline");
