@@ -2,6 +2,7 @@
 using System.Reflection;
 using Cpp2IL.Core.Api;
 using Cpp2IL.Core.Model.Contexts;
+using Il2CppInterop.Common;
 using Il2CppInterop.Generator.Conversions;
 using Il2CppInterop.Generator.Operands;
 using Il2CppInterop.Generator.Visitors;
@@ -68,6 +69,41 @@ public sealed class SystemInterfaceProcessingLayer : Cpp2IlProcessingLayer
                 foreach (var systemBaseInterface in systemInterface.InterfaceContexts)
                 {
                     injectedInterface.InterfaceContexts.Add(visitor.Replace(systemBaseInterface));
+                }
+            }
+        }
+
+        // The forwarding methods instantiate the Il2Cpp interfaces, so the generic parameters need the same constraints.
+        // Skip interfaces that other injected interfaces instantiate with System types, like ICollection<KeyValuePair<,>>.
+        {
+            var injectedInterfaces = pairs.Select(p => systemToInjectedMap[p.Item2]).ToHashSet(TypeAnalysisContextEqualityComparer.Instance);
+            HashSet<TypeAnalysisContext> unconstrained = new(TypeAnalysisContextEqualityComparer.Instance);
+            bool changed;
+            do
+            {
+                changed = false;
+                foreach (var injectedInterface in injectedInterfaces)
+                {
+                    foreach (var baseInterface in injectedInterface.InterfaceContexts.OfType<GenericInstanceTypeAnalysisContext>())
+                    {
+                        if (unconstrained.Contains(baseInterface.GenericType))
+                            continue;
+                        if (baseInterface.GenericArguments.Any(a => a is not GenericParameterTypeAnalysisContext || unconstrained.Contains(injectedInterface)))
+                            changed |= unconstrained.Add(baseInterface.GenericType);
+                    }
+                }
+            } while (changed);
+
+            var iil2CppTypeGeneric = appContext.ResolveTypeOrThrow(typeof(IIl2CppType<>));
+            var iobject = appContext.Il2CppMscorlib.GetTypeByFullNameOrThrow("Il2CppSystem.IObject");
+            foreach (var injectedInterface in injectedInterfaces)
+            {
+                if (unconstrained.Contains(injectedInterface))
+                    continue;
+                foreach (var genericParameter in injectedInterface.GenericParameters)
+                {
+                    genericParameter.ConstraintTypes.Add(iil2CppTypeGeneric.MakeGenericInstanceType([genericParameter]));
+                    genericParameter.ConstraintTypes.Add(iobject);
                 }
             }
         }
