@@ -66,15 +66,15 @@ internal static class Il2CppSystemTypeExtensions
             }
             else if (type.IsByRef)
             {
-                return typeof(ByReference<>).MakeGenericType(type.GetElementType().ToSystemType());
+                return typeof(ByReference<>).MakeGenericType(ToNestedSystemType(type.GetElementType()));
             }
             else if (type.IsPointer)
             {
-                return typeof(Pointer<>).MakeGenericType(type.GetElementType().ToSystemType());
+                return typeof(Pointer<>).MakeGenericType(ToNestedSystemType(type.GetElementType()));
             }
             else if (IsSZArray(type))
             {
-                return typeof(Il2CppArrayRank1<>).MakeGenericType(type.GetElementType().ToSystemType());
+                return typeof(Il2CppArrayRank1<>).MakeGenericType(ToNestedSystemType(type.GetElementType()));
             }
             else if (type.IsArray)
             {
@@ -88,12 +88,12 @@ internal static class Il2CppSystemTypeExtensions
                     5 => typeof(Il2CppArrayRank5<>),
                     _ => throw new System.NotSupportedException($"Cannot convert type {type.FullName} to a system type because it is an array with rank {rank}, which is not supported.")
                 };
-                return arrayGenericType.MakeGenericType(type.GetElementType().ToSystemType());
+                return arrayGenericType.MakeGenericType(ToNestedSystemType(type.GetElementType()));
             }
             else if (type.IsGenericType)
             {
                 var genericTypeDefinition = type.GetGenericTypeDefinition().ToSystemType();
-                var genericArguments = type.GetGenericArguments().Select(t => t.ToSystemType()).ToArray();
+                var genericArguments = type.GetGenericArguments().Select(ToNestedSystemType).ToArray();
                 return genericTypeDefinition.MakeGenericType(genericArguments);
             }
             else
@@ -118,6 +118,21 @@ internal static class Il2CppSystemTypeExtensions
         {
             return IL2CPP.il2cpp_class_from_type(type.ToTypePointer());
         }
+    }
+
+    // Generated signatures use IObject, IEnum and IValueType for these inside generic arguments, arrays, pointers and by-refs
+    [RequiresDynamicCode("")]
+    [RequiresUnreferencedCode("")]
+    private static System.Type ToNestedSystemType(Type type)
+    {
+        var systemType = type.ToSystemType();
+        if (systemType == typeof(Il2CppSystem.Object))
+            return typeof(IObject);
+        if (systemType == typeof(Il2CppSystem.Enum))
+            return typeof(IEnum);
+        if (systemType == typeof(Il2CppSystem.ValueType))
+            return typeof(IValueType);
+        return systemType;
     }
 
     [RequiresUnreferencedCode("")]
