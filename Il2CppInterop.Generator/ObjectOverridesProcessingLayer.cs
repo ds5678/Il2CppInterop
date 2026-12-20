@@ -73,6 +73,9 @@ public class ObjectOverridesProcessingLayer : Cpp2IlProcessingLayer
     {
         foreach ((var systemMethod, var il2CppMethod) in virtualMethods)
         {
+            if (HasOverride(type, systemMethod))
+                continue;
+
             // Overrides on value types cannot be sealed
             var attributes = isValueType
                 ? MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig
@@ -120,5 +123,13 @@ public class ObjectOverridesProcessingLayer : Cpp2IlProcessingLayer
                 Instructions = instructions
             });
         }
+    }
+
+    private static bool HasOverride(TypeAnalysisContext type, MethodAnalysisContext systemMethod)
+    {
+        return type.Methods.Any(m => m.IsInjected && m.IsVirtual && !m.IsStatic
+            && m.Name == systemMethod.DefaultName
+            && m.Parameters.Count == systemMethod.Parameters.Count
+            && m.Parameters.Select(p => p.ParameterType).SequenceEqual(systemMethod.Parameters.Select(p => p.ParameterType), TypeAnalysisContextEqualityComparer.Instance));
     }
 }

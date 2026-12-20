@@ -169,6 +169,148 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                 }
                 #endregion
 
+                #region Equality
+                var il2CppToMono = il2CppType.GetImplicitConversionTo(monoType);
+
+                // ==
+                var opEquality = new InjectedMethodAnalysisContext(
+                    type,
+                    "op_Equality",
+                    appContext.SystemTypes.SystemBooleanType,
+                    MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
+                    [type, type])
+                {
+                    IsInjected = true,
+                };
+                {
+                    type.Methods.Add(opEquality);
+                    opEquality.PutExtraData(new NativeMethodBody()
+                    {
+                        Instructions = [
+                            new Instruction(CilOpCodes.Ldarg_0),
+                            new Instruction(CilOpCodes.Call, conversionEnumMono),
+                            new Instruction(CilOpCodes.Ldarg_1),
+                            new Instruction(CilOpCodes.Call, conversionEnumMono),
+                            new Instruction(CilOpCodes.Ceq),
+                            new Instruction(CilOpCodes.Ret)
+                        ]
+                    });
+                }
+
+                // !=
+                {
+                    var method = new InjectedMethodAnalysisContext(
+                        type,
+                        "op_Inequality",
+                        appContext.SystemTypes.SystemBooleanType,
+                        MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
+                        [type, type])
+                    {
+                        IsInjected = true,
+                    };
+                    type.Methods.Add(method);
+                    method.PutExtraData(new NativeMethodBody()
+                    {
+                        Instructions = [
+                            new Instruction(CilOpCodes.Ldarg_0),
+                            new Instruction(CilOpCodes.Ldarg_1),
+                            new Instruction(CilOpCodes.Call, opEquality),
+                            new Instruction(CilOpCodes.Ldc_I4_0),
+                            new Instruction(CilOpCodes.Ceq),
+                            new Instruction(CilOpCodes.Ret)
+                        ]
+                    });
+                }
+
+                // Equals(T)
+                var equalsTyped = new InjectedMethodAnalysisContext(
+                    type,
+                    "Equals",
+                    appContext.SystemTypes.SystemBooleanType,
+                    MethodAttributes.Public | MethodAttributes.HideBySig,
+                    [type],
+                    ["other"])
+                {
+                    IsInjected = true,
+                };
+                {
+                    type.Methods.Add(equalsTyped);
+                    equalsTyped.PutExtraData(new NativeMethodBody()
+                    {
+                        Instructions = [
+                            new Instruction(CilOpCodes.Ldarg_0),
+                            new Instruction(CilOpCodes.Ldfld, valueField),
+                            new Instruction(CilOpCodes.Call, il2CppToMono),
+                            new Instruction(CilOpCodes.Ldarga, equalsTyped.Parameters[0]),
+                            new Instruction(CilOpCodes.Ldfld, valueField),
+                            new Instruction(CilOpCodes.Call, il2CppToMono),
+                            new Instruction(CilOpCodes.Ceq),
+                            new Instruction(CilOpCodes.Ret)
+                        ]
+                    });
+                }
+
+                // Equals(object), overriding the IL2CPP round trip from ObjectOverridesProcessingLayer
+                {
+                    var method = new InjectedMethodAnalysisContext(
+                        type,
+                        "Equals",
+                        appContext.SystemTypes.SystemBooleanType,
+                        MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig,
+                        [appContext.SystemTypes.SystemObjectType],
+                        ["obj"])
+                    {
+                        IsInjected = true,
+                    };
+                    type.Methods.Add(method);
+                    var returnFalse = new Instruction(CilOpCodes.Ldc_I4_0);
+                    method.PutExtraData(new NativeMethodBody()
+                    {
+                        Instructions = [
+                            new Instruction(CilOpCodes.Ldarg, method.Parameters[0]),
+                            new Instruction(CilOpCodes.Isinst, type.SelfInstantiateIfGeneric()),
+                            new Instruction(CilOpCodes.Brfalse, returnFalse),
+                            new Instruction(CilOpCodes.Ldarg_0),
+                            new Instruction(CilOpCodes.Ldarg, method.Parameters[0]),
+                            new Instruction(CilOpCodes.Unbox_Any, type.SelfInstantiateIfGeneric()),
+                            new Instruction(CilOpCodes.Call, equalsTyped),
+                            new Instruction(CilOpCodes.Ret),
+                            returnFalse,
+                            new Instruction(CilOpCodes.Ret)
+                        ]
+                    });
+                }
+
+                // GetHashCode
+                {
+                    var method = new InjectedMethodAnalysisContext(
+                        type,
+                        "GetHashCode",
+                        appContext.SystemTypes.SystemInt32Type,
+                        MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig,
+                        [])
+                    {
+                        IsInjected = true,
+                    };
+                    type.Methods.Add(method);
+                    List<Instruction> instructions = [
+                        new Instruction(CilOpCodes.Ldarg_0),
+                        new Instruction(CilOpCodes.Ldfld, valueField),
+                        new Instruction(CilOpCodes.Call, il2CppToMono),
+                    ];
+                    if (monoType.Name is "Int64" or "UInt64")
+                    {
+                        instructions.Add(new Instruction(CilOpCodes.Dup));
+                        instructions.Add(new Instruction(CilOpCodes.Ldc_I4, 32));
+                        instructions.Add(new Instruction(CilOpCodes.Shr_Un));
+                        instructions.Add(new Instruction(CilOpCodes.Xor));
+                    }
+                    instructions.Add(new Instruction(CilOpCodes.Conv_I4));
+                    instructions.Add(new Instruction(CilOpCodes.Ret));
+                    method.PutExtraData(new NativeMethodBody() { Instructions = instructions });
+                }
+                #endregion
+
                 #region Bitwise Operators
                 // &
                 {
