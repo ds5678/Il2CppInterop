@@ -1,6 +1,6 @@
 using System;
 
-namespace Il2CppInterop.Runtime.Injection;
+namespace Il2CppInterop.Runtime.Startup;
 
 /// <summary>
 /// Optional extension of <see cref="IDetourProvider"/> for providers that patch raw function pointers. When the

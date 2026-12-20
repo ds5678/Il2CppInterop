@@ -1,6 +1,6 @@
 ﻿using System;
 
-namespace Il2CppInterop.Runtime.Injection;
+namespace Il2CppInterop.Runtime.Startup;
 
 public interface IDetourProvider
 {
