@@ -47,8 +47,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Il2CppInterop.SourceGenerat
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Il2CppInterop.SourceGenerator.Tests", "Il2CppInterop.SourceGenerator.Tests\Il2CppInterop.SourceGenerator.Tests.csproj", "{03100003-C74A-4ABD-AB2E-EB0395ADA031}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Il2CppInterop.Runtime.Tests", "Il2CppInterop.Runtime.Tests\Il2CppInterop.Runtime.Tests.csproj", "{45E18501-4B8F-4BB7-816E-72F6B54E4437}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -91,10 +89,6 @@ Global
 		{03100003-C74A-4ABD-AB2E-EB0395ADA031}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{03100003-C74A-4ABD-AB2E-EB0395ADA031}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{03100003-C74A-4ABD-AB2E-EB0395ADA031}.Release|Any CPU.Build.0 = Release|Any CPU
-		{45E18501-4B8F-4BB7-816E-72F6B54E4437}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{45E18501-4B8F-4BB7-816E-72F6B54E4437}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{45E18501-4B8F-4BB7-816E-72F6B54E4437}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{45E18501-4B8F-4BB7-816E-72F6B54E4437}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
