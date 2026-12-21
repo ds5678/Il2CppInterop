@@ -25,13 +25,6 @@ public static class Il2CppGame
 
     public static void Process(string gameExePath, string outputFolder, Cpp2IlOutputFormat outputFormat, List<Cpp2IlProcessingLayer> processingLayers, KeyValuePair<string, string>[] extraData)
     {
-        Process(gameExePath, processingLayers, extraData);
-
-        outputFormat.DoOutput(Cpp2IlApi.CurrentAppContext!, outputFolder);
-    }
-
-    public static void Process(string gameExePath, List<Cpp2IlProcessingLayer> processingLayers, KeyValuePair<string, string>[] extraData)
-    {
         var gameExeName = Path.GetFileNameWithoutExtension(gameExePath);
 
         var gameDirectory = Path.GetDirectoryName(gameExePath)!;
@@ -42,18 +35,10 @@ public static class Il2CppGame
 
         var MetaDataPath = Path.Join(GameDataPath, "il2cpp_data", "Metadata", "global-metadata.dat");
 
-        ProcessFiles(GameAssemblyPath, MetaDataPath, GameDataPath, processingLayers, extraData);
+        Process(GameAssemblyPath, MetaDataPath, GameDataPath, outputFolder, outputFormat, processingLayers, extraData);
     }
 
-    public static void ProcessFiles(string binaryPath, string metadataPath, string dataDirectory, string outputFolder, Cpp2IlOutputFormat outputFormat,
-        List<Cpp2IlProcessingLayer> processingLayers, KeyValuePair<string, string>[] extraData, UnityVersion? unityVersion = null)
-    {
-        ProcessFiles(binaryPath, metadataPath, dataDirectory, processingLayers, extraData, unityVersion);
-
-        outputFormat.DoOutput(Cpp2IlApi.CurrentAppContext!, outputFolder);
-    }
-
-    public static void ProcessFiles(string binaryPath, string metadataPath, string dataDirectory,
+    public static void Process(string binaryPath, string metadataPath, string dataDirectory, string outputFolder, Cpp2IlOutputFormat outputFormat,
         List<Cpp2IlProcessingLayer> processingLayers, KeyValuePair<string, string>[] extraData, UnityVersion? unityVersion = null)
     {
         var UnityVersion = unityVersion ?? Cpp2IlApi.DetermineUnityVersion(null, dataDirectory);
@@ -74,6 +59,8 @@ public static class Il2CppGame
         {
             cpp2IlProcessingLayer.Process(Cpp2IlApi.CurrentAppContext);
         }
+
+        outputFormat.DoOutput(Cpp2IlApi.CurrentAppContext!, outputFolder);
     }
 
     private static string GetGameAssemblyPath(string gameDirectory)
