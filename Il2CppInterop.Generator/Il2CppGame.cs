@@ -1,4 +1,5 @@
-﻿using Cpp2IL.Core;
+﻿using AssetRipper.Primitives;
+using Cpp2IL.Core;
 using Cpp2IL.Core.Api;
 using Cpp2IL.Core.InstructionSets;
 using Cpp2IL.Core.ProcessingLayers;
@@ -24,13 +25,6 @@ public static class Il2CppGame
 
     public static void Process(string gameExePath, string outputFolder, Cpp2IlOutputFormat outputFormat, List<Cpp2IlProcessingLayer> processingLayers, KeyValuePair<string, string>[] extraData)
     {
-        Process(gameExePath, processingLayers, extraData);
-
-        outputFormat.DoOutput(Cpp2IlApi.CurrentAppContext!, outputFolder);
-    }
-
-    public static void Process(string gameExePath, List<Cpp2IlProcessingLayer> processingLayers, KeyValuePair<string, string>[] extraData)
-    {
         var gameExeName = Path.GetFileNameWithoutExtension(gameExePath);
 
         var gameDirectory = Path.GetDirectoryName(gameExePath)!;
@@ -41,9 +35,15 @@ public static class Il2CppGame
 
         var MetaDataPath = Path.Join(GameDataPath, "il2cpp_data", "Metadata", "global-metadata.dat");
 
-        var UnityVersion = Cpp2IlApi.DetermineUnityVersion(null, GameDataPath);
+        Process(GameAssemblyPath, MetaDataPath, GameDataPath, outputFolder, outputFormat, processingLayers, extraData);
+    }
 
-        Cpp2IlApi.InitializeLibCpp2Il(GameAssemblyPath, MetaDataPath, UnityVersion, false);
+    public static void Process(string binaryPath, string metadataPath, string dataDirectory, string outputFolder, Cpp2IlOutputFormat outputFormat,
+        List<Cpp2IlProcessingLayer> processingLayers, KeyValuePair<string, string>[] extraData, UnityVersion? unityVersion = null)
+    {
+        var UnityVersion = unityVersion ?? Cpp2IlApi.DetermineUnityVersion(null, dataDirectory);
+
+        Cpp2IlApi.InitializeLibCpp2Il(binaryPath, metadataPath, UnityVersion, false);
 
         foreach ((var key, var value) in extraData)
         {
@@ -59,6 +59,8 @@ public static class Il2CppGame
         {
             cpp2IlProcessingLayer.Process(Cpp2IlApi.CurrentAppContext);
         }
+
+        outputFormat.DoOutput(Cpp2IlApi.CurrentAppContext!, outputFolder);
     }
 
     private static string GetGameAssemblyPath(string gameDirectory)

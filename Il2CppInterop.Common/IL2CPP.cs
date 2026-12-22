@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 
@@ -433,6 +433,9 @@ public static unsafe partial class IL2CPP
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial void il2cpp_gc_wbarrier_set_field(nint obj, nint targetAddress, nint gcObj);
 
+    // Resolved like the imports, so it also works where the library isn't called GameAssembly (Android)
+    private static readonly Lazy<bool> s_UsesWriteBarriers = new(() => Il2CppNativeLibrary.TryGetExport(nameof(il2cpp_gc_wbarrier_set_field), out _));
+
     /// <summary>
     /// Whether a reference that is stored in Il2Cpp's heap goes through <see cref="il2cpp_gc_wbarrier_set_field"/>, which it
     /// does whenever the game exports that function.
@@ -442,16 +445,7 @@ public static unsafe partial class IL2CPP
     /// barrier, as it does in Il2Cpp's own code. Il2Cpp collects incrementally if the game's build enables it (Unity 2019 and later);
     /// otherwise, the barrier only stores the reference.
     /// </remarks>
-    public static bool UsesWriteBarriers { get; } = HasExport(nameof(il2cpp_gc_wbarrier_set_field));
-
-    private static bool HasExport(string name)
-    {
-        if (!NativeLibrary.TryLoad("GameAssembly", out var handle))
-            return false;
-        var result = NativeLibrary.TryGetExport(handle, name, out _);
-        NativeLibrary.Free(handle);
-        return result;
-    }
+    public static bool UsesWriteBarriers => s_UsesWriteBarriers.Value;
 
     [LibraryImport("GameAssembly")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

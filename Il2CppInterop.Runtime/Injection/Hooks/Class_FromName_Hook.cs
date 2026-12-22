@@ -38,6 +38,16 @@ internal unsafe class Class_FromName_Hook : Hook<Class_FromName_Hook.MethodDeleg
     [RequiresDynamicCode("")]
     public override IntPtr FindTargetMethod()
     {
+        if (Il2CppModule.IsArm64)
+            return (IntPtr)(long)Il2CppModule.Arm64Locator.FindClassFromName();
+
+        return FindTargetMethodX86();
+    }
+
+    [RequiresUnreferencedCode("")]
+    [RequiresDynamicCode("")]
+    private IntPtr FindTargetMethodX86()
+    {
         var classFromNameAPI = Il2CppModule.GetExport(nameof(IL2CPP.il2cpp_class_from_name));
         Logger.Instance.LogTrace("il2cpp_class_from_name: 0x{ClassFromNameApiAddress}", classFromNameAPI.ToInt64().ToString("X2"));
 

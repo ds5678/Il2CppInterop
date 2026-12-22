@@ -14,6 +14,7 @@ internal static class Hook
     private static readonly Class_GetFieldDefaultValue_Hook GetFieldDefaultValueHook = new();
     private static readonly Class_FromIl2CppType_Hook FromIl2CppTypeHook = new();
     private static readonly Class_FromName_Hook FromNameHook = new();
+    private static readonly ScriptingMethodInvoke_Hook ScriptingMethodInvokeHook = new();
 
     [RequiresUnreferencedCode("")]
     [RequiresDynamicCode("")]
@@ -23,6 +24,10 @@ internal static class Hook
         GetFieldDefaultValueHook.ApplyHook();
         FromIl2CppTypeHook.ApplyHook();
         FromNameHook.ApplyHook();
+
+        // Only required for Android apps that unstrip libunity.so
+        if (OperatingSystem.IsAndroid())
+            ScriptingMethodInvokeHook.ApplyHook();
     }
 
     public static IDisposable ApplyDetour<T>(nint original, T target, out T trampoline) where T : Delegate

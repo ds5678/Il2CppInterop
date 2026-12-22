@@ -196,25 +196,6 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
         Marshal.FreeHGlobal(_nativeSourceClone.Pointer);
     }
 
-    // Tries to guess whether a function needs a return buffer for the return struct, in all cases except win64 it's undefined behaviour
-    private static bool IsReturnBufferNeeded(int size)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            // https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170#return-values
-            return size is not 1 and not 4 and not 8;
-        }
-
-        if (Environment.Is64BitProcess)
-        {
-            // x64 gcc and clang seem to use a return buffer for everything above 16 bytes
-            return size > 16;
-        }
-
-        // Looks like on x32 gcc and clang return buffer is always used
-        return true;
-    }
-
     private static Type GetReturnType(MethodBase methodOrConstructor)
     {
         return methodOrConstructor is ConstructorInfo ? typeof(void) : ((MethodInfo)methodOrConstructor).ReturnType;
@@ -231,24 +212,10 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
         var managedReturnType = GetReturnType(Source);
         var unmanagedReturnType = TrampolineBuilder.GetNativeType(managedReturnType);
 
-        var returnSize = IntPtr.Size;
-
-        var isReturnValueType = managedReturnType.IsValueType;
-        if (isReturnValueType)
-        {
-            returnSize = IL2CPP.il2cpp_class_value_size(Il2CppType.GetClassPointer(managedReturnType), out _);
-        }
-
-        var hasReturnBuffer = isReturnValueType && IsReturnBufferNeeded(returnSize);
-        if (hasReturnBuffer)
-        // C compilers seem to return large structs by allocating a return buffer on caller's side and passing it as the first parameter
-        // TODO: Handle ARM
-        // TODO: Check if this applies to values other than structs
-        {
-            unmanagedReturnType = typeof(IntPtr);
-            paramStartIndex++;
-        }
-
+        // Structs are returned by value through the native struct type from TrampolineBuilder (the same type the thunk's
+        // delegate is declared with), so the runtime applies the platform's convention for large returns: a hidden
+        // buffer in rcx (Windows x64), rdi (System V x64) or x8 (ARM64, which isn't an argument register and can't be
+        // emulated with an extra parameter).
         if (!Source.IsStatic)
         {
             paramStartIndex++;
@@ -258,12 +225,6 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
         var unmanagedParams =
             new Type[managedParams.Length + paramStartIndex +
                      1]; // +1 for methodInfo at the end
-
-        if (hasReturnBuffer)
-        // With GCC the return buffer seems to be the first param, same is likely with other compilers too
-        {
-            unmanagedParams[0] = typeof(IntPtr);
-        }
 
         if (!Source.IsStatic)
         {
@@ -311,23 +272,11 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
         // Convert the return value back to an IL2CPP friendly type (if there was a return value), and then return
         if (managedReturnVariable != null)
         {
-            if (hasReturnBuffer)
-            {
-                il.Emit(OpCodes.Ldloc, managedReturnVariable);
-                il.Emit(OpCodes.Ldarg_0);
-                il.Emit(OpCodes.Call, typeof(Il2CppType).GetMethod(nameof(Il2CppType.WriteToPointer))!.MakeGenericMethod(managedReturnType));
-
-                // Return the same pointer to the return buffer
-                il.Emit(OpCodes.Ldarg_0);
-            }
-            else
-            {
-                var unmanagedReturnVariable = il.DeclareLocal(unmanagedReturnType);
-                il.Emit(OpCodes.Ldloc, managedReturnVariable);
-                il.Emit(OpCodes.Ldloca, unmanagedReturnVariable);
-                il.Emit(OpCodes.Call, typeof(Il2CppType).GetMethod(nameof(Il2CppType.WriteToPointer))!.MakeGenericMethod(managedReturnType));
-                il.Emit(OpCodes.Ldloc, unmanagedReturnVariable);
-            }
+            var unmanagedReturnVariable = il.DeclareLocal(unmanagedReturnType);
+            il.Emit(OpCodes.Ldloc, managedReturnVariable);
+            il.Emit(OpCodes.Ldloca, unmanagedReturnVariable);
+            il.Emit(OpCodes.Call, typeof(Il2CppType).GetMethod(nameof(Il2CppType.WriteToPointer))!.MakeGenericMethod(managedReturnType));
+            il.Emit(OpCodes.Ldloc, unmanagedReturnVariable);
         }
         il.Emit(OpCodes.Ret);
 

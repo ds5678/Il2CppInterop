@@ -217,6 +217,16 @@ internal unsafe class Class_GetFieldDefaultValue_Hook : Hook<Class_GetFieldDefau
     [RequiresDynamicCode("")]
     public override IntPtr FindTargetMethod()
     {
+        if (Il2CppModule.IsArm64)
+            return (IntPtr)(long)Il2CppModule.Arm64Locator.FindClassGetFieldDefaultValue();
+
+        return FindTargetMethodX86();
+    }
+
+    [RequiresUnreferencedCode("")]
+    [RequiresDynamicCode("")]
+    private IntPtr FindTargetMethodX86()
+    {
         // NOTE: In some cases this pointer will be MetadataCache::GetFieldDefaultValueForField due to Field::GetDefaultFieldValue being
         // inlined but we'll treat it the same even though it doesn't receive the type parameter the RDX register
         // doesn't get cleared so we still get the same parameters
