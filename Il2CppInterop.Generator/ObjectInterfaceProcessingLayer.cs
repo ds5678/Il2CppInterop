@@ -88,7 +88,7 @@ public class ObjectInterfaceProcessingLayer : Cpp2IlProcessingLayer
                 {
                     type.InterfaceContexts.Add(il2CppSystemIValueType);
                 }
-                else if (type.DefaultBaseType == il2CppSystemEnum)
+                else if (type.HasEnumBaseType)
                 {
                     type.InterfaceContexts.Add(il2CppSystemIValueType);
                     type.InterfaceContexts.Add(il2CppSystemIEnum);

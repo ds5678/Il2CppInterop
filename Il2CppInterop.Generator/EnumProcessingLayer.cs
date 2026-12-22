@@ -14,7 +14,6 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
     {
         var il2CppSystemObject = appContext.Il2CppMscorlib.GetTypeByFullNameOrThrow("Il2CppSystem.Object");
         var il2CppSystemValueType = appContext.Il2CppMscorlib.GetTypeByFullNameOrThrow("Il2CppSystem.ValueType");
-        var il2CppSystemEnum = appContext.Il2CppMscorlib.GetTypeByFullNameOrThrow("Il2CppSystem.Enum");
 
         foreach (var assembly in appContext.Assemblies)
         {
@@ -23,7 +22,7 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
 
             foreach (var type in assembly.Types)
             {
-                if (type.DefaultBaseType != il2CppSystemEnum)
+                if (!type.HasEnumBaseType)
                     continue;
 
                 // Sequential layout is required to ensure that this struct has the same memory layout as a C# enum.
