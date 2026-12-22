@@ -22,16 +22,13 @@ internal sealed class Arm64Il2CppLocator
     private readonly Func<string, ulong> _getExport;
     private readonly Action<string>? _trace;
     private readonly Dictionary<ulong, Arm64Function> _cache = new();
-    private readonly int _minimumPatchSize;
 
-    public Arm64Il2CppLocator(ElfImage image, Func<string, ulong> getExport, Action<string>? trace = null, bool useUnwindTable = true,
-        EhFrameFunctionTable? functionTable = null, int minimumPatchSize = MinimumHookableSize)
+    public Arm64Il2CppLocator(ElfImage image, Func<string, ulong> getExport, Action<string>? trace = null, bool useUnwindTable = true)
     {
         _image = image;
         _getExport = getExport;
         _trace = trace;
-        _minimumPatchSize = minimumPatchSize;
-        _functions = useUnwindTable ? functionTable ?? EhFrameFunctionTable.TryCreate(image) : null;
+        _functions = useUnwindTable ? EhFrameFunctionTable.TryCreate(image) : null;
         if (_functions == null)
             Trace("No usable .eh_frame_hdr found; falling back to heuristic function bounds (hook safety checks are weaker)");
         else
@@ -135,7 +132,7 @@ internal sealed class Arm64Il2CppLocator
                 return false;
             }
 
-            if (size < (ulong)_minimumPatchSize)
+            if (size < MinimumHookableSize)
             {
                 reason = $"the function at {Hex(address)} is only {size} bytes long; a detour would overwrite the next function";
                 return false;
@@ -143,7 +140,7 @@ internal sealed class Arm64Il2CppLocator
         }
 
         var function = Analyze(address);
-        if (function.Size < (ulong)_minimumPatchSize)
+        if (function.Size < MinimumHookableSize)
         {
             reason = $"the function at {Hex(address)} appears to be only {function.Size} bytes long";
             return false;
@@ -152,19 +149,10 @@ internal sealed class Arm64Il2CppLocator
         for (var i = 0; i < function.Instructions.Count; i++)
         {
             var ins = function.Instructions[i];
-            if (ins.Mnemonic == Arm64Mnemonic.BL || !Arm64Function.TryGetDirectBranchTarget(ins, out var target))
-                continue;
-
-            // A loop back to the entry would run the detour again
-            if (target == address)
+            if (ins.Mnemonic != Arm64Mnemonic.BL && Arm64Function.TryGetDirectBranchTarget(ins, out var target) &&
+                target > address && target < address + MinimumHookableSize)
             {
-                reason = $"the instruction at {Hex(ins.Address)} branches back to the start of the function";
-                return false;
-            }
-
-            if (target > address && target < address + (ulong)_minimumPatchSize)
-            {
-                reason = $"the instruction at {Hex(ins.Address)} branches into the first {_minimumPatchSize} bytes of the function";
+                reason = $"the instruction at {Hex(ins.Address)} branches into the first {MinimumHookableSize} bytes of the function";
                 return false;
             }
         }
@@ -680,7 +668,7 @@ internal sealed class Arm64Il2CppLocator
         for (var i = 0; i < _functions.Count; i++)
         {
             var start = _functions.GetStart(i);
-            if (!_functions.TryFindFunction(start, out _, out var size) || size < (ulong)_minimumPatchSize || !_image.IsExecutable(start))
+            if (!_functions.TryFindFunction(start, out _, out var size) || size < MinimumHookableSize || !_image.IsExecutable(start))
                 continue;
 
             // Cheap pre-filter: the fingerprint needs a "cmn w0, #1" (adds wzr, w0, #1 = 0x3100041F) near the start.

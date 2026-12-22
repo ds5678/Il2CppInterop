@@ -30,16 +30,9 @@ internal static class Hook
             ScriptingMethodInvokeHook.ApplyHook();
     }
 
-    public static IDisposable ApplyDetour<T>(nint original, T target, out T trampoline, string? description = null) where T : Delegate
+    public static IDisposable ApplyDetour<T>(nint original, T target, out T trampoline) where T : Delegate
     {
-        if (Il2CppInteropRuntime.Instance.DetourProvider is not INativeDetourProvider provider)
-            return Il2CppInteropRuntime.Instance.DetourProvider.Create(original, target, out trampoline);
-
-        // The caller keeps the target delegate alive
-        var size = NativeFunctionInfo.EnsurePatchable(original, provider.MinimumPatchSize, description ?? $"0x{original:X}");
-        var detour = provider.Create(original, Marshal.GetFunctionPointerForDelegate(target), size, out var trampolinePointer);
-        trampoline = Marshal.GetDelegateForFunctionPointer<T>(trampolinePointer);
-        return detour;
+        return Il2CppInteropRuntime.Instance.DetourProvider.Create(original, target, out trampoline);
     }
 }
 internal abstract class Hook<T> where T : Delegate
@@ -83,7 +76,7 @@ internal abstract class Hook<T> where T : Delegate
         Logger.Instance.LogTrace("{MethodName} found: 0x{MethodPtr}", TargetMethodName, methodPtr.ToInt64().ToString("X2"));
 
         _detour = GetDetour();
-        Hook.ApplyDetour(methodPtr, _detour, out _original, TargetMethodName);
+        Hook.ApplyDetour(methodPtr, _detour, out _original);
         _method = Marshal.GetDelegateForFunctionPointer<T>(methodPtr);
         _isApplied = true;
     }
