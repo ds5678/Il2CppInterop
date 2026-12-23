@@ -39,8 +39,14 @@ public class AsmResolverDllOutputFormatBinding : AsmResolverDllOutputFormatThrow
         // Remove injected reference assemblies from the output
         for (var i = list.Count - 1; i >= 0; i--)
         {
-            if (referenceAssemblies.Contains(list[i].Name ?? ""))
-                list.RemoveAt(i);
+            if (!referenceAssemblies.Contains(list[i].Name ?? ""))
+                continue;
+
+            // Types refer to it directly, so references to it are only created when a module is written
+            if (list[i].Name == "mscorlib")
+                list[i].Name = KnownCorLibs.SystemRuntime_v10_0_0_0.Name;
+
+            list.RemoveAt(i);
         }
 
         // Replace mscorlib references with .NET Core references
