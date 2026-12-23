@@ -42,7 +42,22 @@ public static unsafe class TypeInjector
     [RequiresDynamicCode("")]
     public static bool IsPreexistingType(Type type)
     {
-        return Il2CppType.GetClassPointer(type) is not 0 && !RegisteredTypes.Contains(type);
+        return SatisfiesIl2CppTypeConstraint(type) && Il2CppType.GetClassPointer(type) is not 0 && !RegisteredTypes.Contains(type);
+    }
+
+    // Il2CppType.GetClassPointer(Type) throws for types that don't satisfy T : IIl2CppType<T>.
+    [SuppressMessage("Trimming", "IL2070", Justification = "This will never be called in a trimmed context.")]
+    private static bool SatisfiesIl2CppTypeConstraint(Type type)
+    {
+        if (!typeof(IIl2CppType).IsAssignableFrom(type))
+            return false;
+
+        foreach (var @interface in type.GetInterfaces())
+        {
+            if (@interface.IsGenericType && @interface.GetGenericTypeDefinition() == typeof(IIl2CppType<>) && @interface.GenericTypeArguments[0] == type)
+                return true;
+        }
+        return false;
     }
 
     [RequiresUnreferencedCode("")]
