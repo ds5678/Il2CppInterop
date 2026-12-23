@@ -2,6 +2,7 @@
 using System.Reflection;
 using Cpp2IL.Core.Api;
 using Cpp2IL.Core.Model.Contexts;
+using Il2CppInterop.Common;
 using Il2CppInterop.Generator.Conversions;
 using Il2CppInterop.Generator.Operands;
 using Il2CppInterop.Generator.Visitors;
@@ -90,6 +91,16 @@ public sealed class SystemInterfaceProcessingLayer : Cpp2IlProcessingLayer
             null,
             TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
         injectedInterface.CopyGenericParameters(systemInterface, true);
+
+        // The forwarding methods instantiate the Il2Cpp interfaces, so the generic parameters need the same constraints.
+        var iil2CppTypeGeneric = systemInterface.AppContext.ResolveTypeOrThrow(typeof(IIl2CppType<>));
+        var iobject = systemInterface.AppContext.Il2CppMscorlib.GetTypeByFullNameOrThrow("Il2CppSystem.IObject");
+        foreach (var genericParameter in injectedInterface.GenericParameters)
+        {
+            genericParameter.ConstraintTypes.Add(iil2CppTypeGeneric.MakeGenericInstanceType([genericParameter]));
+            genericParameter.ConstraintTypes.Add(iobject);
+        }
+
         injectedInterface.InterfaceContexts.Add(systemInterface.MaybeMakeGenericInstanceType(injectedInterface.GenericParameters));
         return injectedInterface;
     }
@@ -113,7 +124,7 @@ public sealed class SystemInterfaceProcessingLayer : Cpp2IlProcessingLayer
             if (type.IsInterface)
             {
                 var systemType = appContext.Mscorlib.GetTypeByFullName(type.DefaultFullName);
-                if (systemType != null && IsPublic(systemType))
+                if (systemType != null && IsPublic(systemType) && HasSimpleBaseInterfaces(systemType))
                 {
                     pairs.Add((type, systemType));
                 }
@@ -134,6 +145,14 @@ public sealed class SystemInterfaceProcessingLayer : Cpp2IlProcessingLayer
                 current = current.DeclaringType;
             }
             return true;
+        }
+
+        // A base interface like ICollection<KeyValuePair<TKey, TValue>> can't satisfy the constraints of the injected interfaces.
+        static bool HasSimpleBaseInterfaces(TypeAnalysisContext type)
+        {
+            return type.InterfaceContexts
+                .OfType<GenericInstanceTypeAnalysisContext>()
+                .All(i => i.GenericArguments.All(a => a is GenericParameterTypeAnalysisContext));
         }
     }
 
