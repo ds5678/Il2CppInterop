@@ -51,7 +51,7 @@ public abstract class MethodBodyBase
                 HandlerStart = labels.GetValue(exceptionHandler.HandlerStart),
                 HandlerEnd = labels.GetValue(exceptionHandler.HandlerEnd) ?? instructions.EndLabel,
                 FilterStart = labels.GetValue(exceptionHandler.FilterStart),
-                ExceptionType = exceptionHandler.ExceptionType?.ToTypeSignature(module).ToTypeDefOrRef(),
+                ExceptionType = exceptionHandler.ExceptionType?.ToTypeSignature().ToTypeDefOrRef(),
             };
             body.ExceptionHandlers.Add(handler);
         }
@@ -60,7 +60,7 @@ public abstract class MethodBodyBase
         for (var i = LocalVariables.Count - 1; i >= 0; i--)
         {
             var localVariable = LocalVariables[i];
-            var localVariableType = localVariable.Type.ToTypeSignature(module);
+            var localVariableType = localVariable.Type.ToTypeSignature();
             var value = new CilLocalVariable(localVariableType);
             body.LocalVariables.Add(value);
             localVariableMap.Add(localVariable, value);
@@ -73,9 +73,9 @@ public abstract class MethodBodyBase
             {
                 This => method.Parameters.ThisParameter ?? throw new NullReferenceException("This parameter should not be null."),
                 LocalVariable localVariable => localVariableMap[localVariable],
-                TypeAnalysisContext type => type.ToTypeSignature(module).ToTypeDefOrRef(),
-                MethodAnalysisContext methodOperand => methodOperand.ToMethodDescriptor(module),
-                FieldAnalysisContext field => field.ToFieldDescriptor(module),
+                TypeAnalysisContext type => type.ToTypeSignature().ToTypeDefOrRef(),
+                MethodAnalysisContext methodOperand => methodOperand.ToMethodDescriptor(),
+                FieldAnalysisContext field => field.ToFieldDescriptor(),
                 ParameterAnalysisContext parameter => method.Parameters[parameter.ParameterIndex],
                 MultiDimensionalArrayMethod arrayMethod => arrayMethod.ToMethodDescriptor(module),
                 ILabel label => labels[label],

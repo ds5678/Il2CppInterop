@@ -11,7 +11,7 @@ public sealed record class MultiDimensionalArrayMethod(ArrayTypeAnalysisContext 
 
     public IMethodDescriptor ToMethodDescriptor(ModuleDefinition module)
     {
-        var arrayTypeSignature = ArrayType.ToTypeSignature(module);
+        var arrayTypeSignature = ArrayType.ToTypeSignature();
         var elementTypeSignature = arrayTypeSignature.BaseType;
         var indexParameters = Enumerable.Repeat(module.CorLibTypeFactory.Int32, ArrayType.Rank);
         var methodSignature = MethodType switch
