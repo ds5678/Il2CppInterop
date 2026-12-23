@@ -243,9 +243,22 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
         var il = dmd.GetILGenerator();
         il.BeginExceptionBlock();
 
+        LocalBuilder? thisVariable = null;
         if (!Source.IsStatic)
         {
-            EmitConvertArgumentToManaged(il, paramStartIndex - 1, Source.DeclaringType!);
+            if (Source.DeclaringType!.IsValueType)
+            {
+                // Native code passes a pointer to the struct, the managed method takes it by reference
+                thisVariable = il.DeclareLocal(Source.DeclaringType);
+                EmitStructThisPointer(il, paramStartIndex - 1);
+                il.Emit(OpCodes.Call, typeof(Il2CppType).GetMethod(nameof(Il2CppType.ReadFromPointer))!.MakeGenericMethod(Source.DeclaringType));
+                il.Emit(OpCodes.Stloc, thisVariable);
+                il.Emit(OpCodes.Ldloca, thisVariable);
+            }
+            else
+            {
+                EmitConvertArgumentToManaged(il, paramStartIndex - 1, Source.DeclaringType);
+            }
         }
 
         for (var i = 0; i < managedParams.Length; ++i)
@@ -262,6 +275,14 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
         {
             managedReturnVariable = il.DeclareLocal(managedReturnType);
             il.Emit(OpCodes.Stloc, managedReturnVariable);
+        }
+
+        if (thisVariable != null)
+        {
+            // Copy any changes to the struct back to native memory
+            il.Emit(OpCodes.Ldloc, thisVariable);
+            EmitStructThisPointer(il, paramStartIndex - 1);
+            il.Emit(OpCodes.Call, typeof(Il2CppType).GetMethod(nameof(Il2CppType.WriteToPointer))!.MakeGenericMethod(Source.DeclaringType!));
         }
 
         // Handle any lingering exceptions
@@ -285,6 +306,17 @@ internal sealed class Il2CppInteropDetour : ICoreDetourWithClone
 
     private static void ReportException(Exception ex) =>
         Logger.Instance.LogError(ex, "During invoking native->managed trampoline");
+
+    // Before Unity 2021.2 a value type's methodPointer is its adjustor thunk, which takes a boxed object
+    private void EmitStructThisPointer(ILGenerator il, int argIndex)
+    {
+        il.Emit(OpCodes.Ldarg, argIndex);
+        if (System.Runtime.CompilerServices.Unsafe.AreSame(ref NativeSource.MethodPointer, ref NativeSource.VirtualMethodPointer))
+        {
+            il.Emit(OpCodes.Ldc_I4, IntPtr.Size * 2);
+            il.Emit(OpCodes.Add);
+        }
+    }
 
     [RequiresDynamicCode("")]
     private static void EmitConvertArgumentToManaged(ILGenerator il,
