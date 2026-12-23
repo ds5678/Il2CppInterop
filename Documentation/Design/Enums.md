@@ -26,4 +26,4 @@ public struct ElectricityType : IObject, IValueType, IEnum, IComparable, IFormat
 
 ## Interfaces
 
-Additional interfaces like `IEquatable<>`, `IEqualityOperators<,,>`, and `IBitwiseOperators<,,>` could be introduced for user convenience.
+`IEqualityOperators<,,>` and `IBitwiseOperators<,,>` are implemented for user convenience. `IEquatable<>` could be introduced too.

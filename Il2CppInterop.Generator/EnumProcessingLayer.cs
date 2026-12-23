@@ -14,6 +14,8 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
     {
         var il2CppSystemObject = appContext.Il2CppMscorlib.GetTypeByFullNameOrThrow("Il2CppSystem.Object");
         var il2CppSystemValueType = appContext.Il2CppMscorlib.GetTypeByFullNameOrThrow("Il2CppSystem.ValueType");
+        var equalityOperators = appContext.Mscorlib.GetTypeByFullNameOrThrow("System.Numerics.IEqualityOperators`3");
+        var bitwiseOperators = appContext.Mscorlib.GetTypeByFullNameOrThrow("System.Numerics.IBitwiseOperators`3");
 
         foreach (var assembly in appContext.Assemblies)
         {
@@ -42,6 +44,16 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                 type.EnumIl2CppUnderlyingType = il2CppType;
                 type.EnumMonoUnderlyingType = monoType;
 
+                // Enums nested in generic types are generic too
+                var instantiatedType = type.SelfInstantiateIfGeneric();
+                var instantiatedValueField = valueField.MaybeMakeConcreteGeneric(type.GenericParameters);
+                var primitiveField = il2CppType.Fields.Single(f => !f.IsStatic);
+
+                TypeAnalysisContext[] equalityArguments = [instantiatedType, instantiatedType, appContext.SystemTypes.SystemBooleanType];
+                TypeAnalysisContext[] bitwiseArguments = [instantiatedType, instantiatedType, instantiatedType];
+                type.InterfaceContexts.Add(equalityOperators.MakeGenericInstanceType(equalityArguments));
+                type.InterfaceContexts.Add(bitwiseOperators.MakeGenericInstanceType(bitwiseArguments));
+
                 // Constructor
                 var constructor = new InjectedMethodAnalysisContext(
                     type,
@@ -61,7 +73,7 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                         Instructions = [
                             new Instruction(CilOpCodes.Ldarg_0),
                             new Instruction(CilOpCodes.Ldarg_1),
-                            new Instruction(CilOpCodes.Stfld, valueField),
+                            new Instruction(CilOpCodes.Stfld, instantiatedValueField),
                             new Instruction(CilOpCodes.Ret)
                         ]
                     };
@@ -76,7 +88,7 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                     "op_Explicit",
                     il2CppType,
                     MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Static | MethodAttributes.SpecialName,
-                    [type],
+                    [instantiatedType],
                     ["value"])
                 {
                     IsInjected = true,
@@ -87,7 +99,7 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                     {
                         Instructions = [
                             new Instruction(CilOpCodes.Ldarga, conversionEnumIl2Cpp.Parameters[0]),
-                            new Instruction(CilOpCodes.Ldfld, valueField),
+                            new Instruction(CilOpCodes.Ldfld, instantiatedValueField),
                             new Instruction(CilOpCodes.Ret)
                         ]
                     };
@@ -98,7 +110,7 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                 var conversionIl2CppEnum = new InjectedMethodAnalysisContext(
                     type,
                     "op_Explicit",
-                    type,
+                    instantiatedType,
                     MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Static | MethodAttributes.SpecialName,
                     [il2CppType],
                     ["value"])
@@ -111,7 +123,7 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                     {
                         Instructions = [
                             new Instruction(CilOpCodes.Ldarg_0),
-                            new Instruction(CilOpCodes.Newobj, constructor),
+                            new Instruction(CilOpCodes.Newobj, constructor.MaybeMakeConcreteGeneric(type.GenericParameters, [])),
                             new Instruction(CilOpCodes.Ret)
                         ]
                     };
@@ -124,7 +136,7 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                     "op_Explicit",
                     monoType,
                     MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Static | MethodAttributes.SpecialName,
-                    [type],
+                    [instantiatedType],
                     ["value"])
                 {
                     IsInjected = true,
@@ -135,7 +147,7 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                     {
                         Instructions = [
                             new Instruction(CilOpCodes.Ldarg_0),
-                            new Instruction(CilOpCodes.Call, conversionEnumIl2Cpp),
+                            new Instruction(CilOpCodes.Call, conversionEnumIl2Cpp.MaybeMakeConcreteGeneric(type.GenericParameters, [])),
                             new Instruction(CilOpCodes.Call, il2CppType.GetImplicitConversionTo(monoType)),
                             new Instruction(CilOpCodes.Ret)
                         ]
@@ -147,7 +159,7 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                 var conversionMonoEnum = new InjectedMethodAnalysisContext(
                     type,
                     "op_Explicit",
-                    type,
+                    instantiatedType,
                     MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Static | MethodAttributes.SpecialName,
                     [monoType],
                     ["value"])
@@ -161,7 +173,7 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                         Instructions = [
                             new Instruction(CilOpCodes.Ldarg_0),
                             new Instruction(CilOpCodes.Call, il2CppType.GetImplicitConversionFrom(monoType)),
-                            new Instruction(CilOpCodes.Call, conversionIl2CppEnum),
+                            new Instruction(CilOpCodes.Call, conversionIl2CppEnum.MaybeMakeConcreteGeneric(type.GenericParameters, [])),
                             new Instruction(CilOpCodes.Ret)
                         ]
                     };
@@ -169,30 +181,98 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                 }
                 #endregion
 
-                #region Bitwise Operators
-                // &
+                #region Equality Operators
+                // ==
                 {
                     var method = new InjectedMethodAnalysisContext(
                         type,
-                        "op_BitwiseAnd",
-                        type,
+                        "op_Equality",
+                        appContext.SystemTypes.SystemBooleanType,
                         MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
-                        [type, type])
+                        [instantiatedType, instantiatedType])
                     {
                         IsInjected = true,
                     };
 
                     type.Methods.Add(method);
+                    method.Overrides.Add(equalityOperators.GetMethodByName("op_Equality").MakeConcreteGeneric(equalityArguments, []));
 
                     method.PutExtraData(new NativeMethodBody()
                     {
                         Instructions = [
                             new Instruction(CilOpCodes.Ldarg_0),
-                            new Instruction(CilOpCodes.Call, conversionEnumMono),
+                            new Instruction(CilOpCodes.Ldfld, instantiatedValueField),
+                            new Instruction(CilOpCodes.Ldfld, primitiveField),
                             new Instruction(CilOpCodes.Ldarg_1),
-                            new Instruction(CilOpCodes.Call, conversionEnumMono),
+                            new Instruction(CilOpCodes.Ldfld, instantiatedValueField),
+                            new Instruction(CilOpCodes.Ldfld, primitiveField),
+                            new Instruction(CilOpCodes.Ceq),
+                            new Instruction(CilOpCodes.Ret)
+                        ]
+                    });
+                }
+
+                // !=
+                {
+                    var method = new InjectedMethodAnalysisContext(
+                        type,
+                        "op_Inequality",
+                        appContext.SystemTypes.SystemBooleanType,
+                        MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
+                        [instantiatedType, instantiatedType])
+                    {
+                        IsInjected = true,
+                    };
+
+                    type.Methods.Add(method);
+                    method.Overrides.Add(equalityOperators.GetMethodByName("op_Inequality").MakeConcreteGeneric(equalityArguments, []));
+
+                    method.PutExtraData(new NativeMethodBody()
+                    {
+                        Instructions = [
+                            new Instruction(CilOpCodes.Ldarg_0),
+                            new Instruction(CilOpCodes.Ldfld, instantiatedValueField),
+                            new Instruction(CilOpCodes.Ldfld, primitiveField),
+                            new Instruction(CilOpCodes.Ldarg_1),
+                            new Instruction(CilOpCodes.Ldfld, instantiatedValueField),
+                            new Instruction(CilOpCodes.Ldfld, primitiveField),
+                            new Instruction(CilOpCodes.Ceq),
+                            new Instruction(CilOpCodes.Ldc_I4_0),
+                            new Instruction(CilOpCodes.Ceq),
+                            new Instruction(CilOpCodes.Ret)
+                        ]
+                    });
+                }
+                #endregion
+
+                #region Bitwise Operators
+                var enumToMono = conversionEnumMono.MaybeMakeConcreteGeneric(type.GenericParameters, []);
+                var monoToEnum = conversionMonoEnum.MaybeMakeConcreteGeneric(type.GenericParameters, []);
+
+                // &
+                {
+                    var method = new InjectedMethodAnalysisContext(
+                        type,
+                        "op_BitwiseAnd",
+                        instantiatedType,
+                        MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
+                        [instantiatedType, instantiatedType])
+                    {
+                        IsInjected = true,
+                    };
+
+                    type.Methods.Add(method);
+                    method.Overrides.Add(bitwiseOperators.GetMethodByName("op_BitwiseAnd").MakeConcreteGeneric(bitwiseArguments, []));
+
+                    method.PutExtraData(new NativeMethodBody()
+                    {
+                        Instructions = [
+                            new Instruction(CilOpCodes.Ldarg_0),
+                            new Instruction(CilOpCodes.Call, enumToMono),
+                            new Instruction(CilOpCodes.Ldarg_1),
+                            new Instruction(CilOpCodes.Call, enumToMono),
                             new Instruction(CilOpCodes.And),
-                            new Instruction(CilOpCodes.Call, conversionMonoEnum),
+                            new Instruction(CilOpCodes.Call, monoToEnum),
                             new Instruction(CilOpCodes.Ret)
                         ]
                     });
@@ -203,24 +283,25 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                     var method = new InjectedMethodAnalysisContext(
                         type,
                         "op_BitwiseOr",
-                        type,
+                        instantiatedType,
                         MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
-                        [type, type])
+                        [instantiatedType, instantiatedType])
                     {
                         IsInjected = true,
                     };
 
                     type.Methods.Add(method);
+                    method.Overrides.Add(bitwiseOperators.GetMethodByName("op_BitwiseOr").MakeConcreteGeneric(bitwiseArguments, []));
 
                     method.PutExtraData(new NativeMethodBody()
                     {
                         Instructions = [
                             new Instruction(CilOpCodes.Ldarg_0),
-                            new Instruction(CilOpCodes.Call, conversionEnumMono),
+                            new Instruction(CilOpCodes.Call, enumToMono),
                             new Instruction(CilOpCodes.Ldarg_1),
-                            new Instruction(CilOpCodes.Call, conversionEnumMono),
+                            new Instruction(CilOpCodes.Call, enumToMono),
                             new Instruction(CilOpCodes.Or),
-                            new Instruction(CilOpCodes.Call, conversionMonoEnum),
+                            new Instruction(CilOpCodes.Call, monoToEnum),
                             new Instruction(CilOpCodes.Ret)
                         ]
                     });
@@ -231,24 +312,25 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                     var method = new InjectedMethodAnalysisContext(
                         type,
                         "op_ExclusiveOr",
-                        type,
+                        instantiatedType,
                         MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
-                        [type, type])
+                        [instantiatedType, instantiatedType])
                     {
                         IsInjected = true,
                     };
 
                     type.Methods.Add(method);
+                    method.Overrides.Add(bitwiseOperators.GetMethodByName("op_ExclusiveOr").MakeConcreteGeneric(bitwiseArguments, []));
 
                     method.PutExtraData(new NativeMethodBody()
                     {
                         Instructions = [
                             new Instruction(CilOpCodes.Ldarg_0),
-                            new Instruction(CilOpCodes.Call, conversionEnumMono),
+                            new Instruction(CilOpCodes.Call, enumToMono),
                             new Instruction(CilOpCodes.Ldarg_1),
-                            new Instruction(CilOpCodes.Call, conversionEnumMono),
+                            new Instruction(CilOpCodes.Call, enumToMono),
                             new Instruction(CilOpCodes.Xor),
-                            new Instruction(CilOpCodes.Call, conversionMonoEnum),
+                            new Instruction(CilOpCodes.Call, monoToEnum),
                             new Instruction(CilOpCodes.Ret)
                         ]
                     });
@@ -259,22 +341,23 @@ public class EnumProcessingLayer : Cpp2IlProcessingLayer
                     var method = new InjectedMethodAnalysisContext(
                         type,
                         "op_OnesComplement",
-                        type,
+                        instantiatedType,
                         MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
-                        [type])
+                        [instantiatedType])
                     {
                         IsInjected = true,
                     };
 
                     type.Methods.Add(method);
+                    method.Overrides.Add(bitwiseOperators.GetMethodByName("op_OnesComplement").MakeConcreteGeneric(bitwiseArguments, []));
 
                     method.PutExtraData(new NativeMethodBody()
                     {
                         Instructions = [
                             new Instruction(CilOpCodes.Ldarg_0),
-                            new Instruction(CilOpCodes.Call, conversionEnumMono),
+                            new Instruction(CilOpCodes.Call, enumToMono),
                             new Instruction(CilOpCodes.Not),
-                            new Instruction(CilOpCodes.Call, conversionMonoEnum),
+                            new Instruction(CilOpCodes.Call, monoToEnum),
                             new Instruction(CilOpCodes.Ret)
                         ]
                     });
