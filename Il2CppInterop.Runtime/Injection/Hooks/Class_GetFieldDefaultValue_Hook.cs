@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -227,11 +228,14 @@ internal unsafe class Class_GetFieldDefaultValue_Hook : Hook<Class_GetFieldDefau
     [RequiresDynamicCode("")]
     private IntPtr FindTargetMethodX86()
     {
+        // A signature can match an unrelated function first, so only functions that il2cpp_field_static_get_value
+        // reaches are accepted.
         // NOTE: In some cases this pointer will be MetadataCache::GetFieldDefaultValueForField due to Field::GetDefaultFieldValue being
         // inlined but we'll treat it the same even though it doesn't receive the type parameter the RDX register
         // doesn't get cleared so we still get the same parameters
+        var reachable = FindFunctionsReachableFromFieldStaticGetValue();
         var classGetDefaultFieldValue = s_Signatures
-            .Select(s => SignatureDefinition.FindSignatureInModule(Il2CppModule.Module, s))
+            .Select(s => SignatureDefinition.FindSignatureInModule(Il2CppModule.Module, s, reachable.Contains))
             .FirstOrDefault(p => p != 0);
 
         if (classGetDefaultFieldValue == 0)
@@ -241,5 +245,23 @@ internal unsafe class Class_GetFieldDefaultValue_Hook : Hook<Class_GetFieldDefau
         }
 
         return classGetDefaultFieldValue;
+    }
+
+    private static HashSet<nint> FindFunctionsReachableFromFieldStaticGetValue()
+    {
+        var export = Il2CppModule.GetExport(nameof(IL2CPP.il2cpp_field_static_get_value));
+        var reachable = new HashSet<nint> { export };
+        var pending = new Stack<nint>();
+        pending.Push(export);
+        while (pending.Count > 0)
+        {
+            foreach (var target in XrefScanner.JumpTargets(pending.Pop()))
+            {
+                if (reachable.Add(target))
+                    pending.Push(target);
+            }
+        }
+        Logger.Instance.LogTrace("{Count} functions are reachable from il2cpp_field_static_get_value", reachable.Count);
+        return reachable;
     }
 }
